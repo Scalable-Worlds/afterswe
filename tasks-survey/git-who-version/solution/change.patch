@@ -1,0 +1,23 @@
+diff --git a/main.go b/main.go
+index 4effd5e..265b160 100644
+--- a/main.go
++++ b/main.go
+@@ -6,6 +6,7 @@ import (
+ 	"fmt"
+ 	"log/slog"
+ 	"os"
++	"runtime"
+ 	"strings"
+ 
+ 	"github.com/sinclairtarget/git-who/internal/git"
+@@ -83,7 +84,9 @@ loop:
+ 	mainFlagSet.Parse(os.Args[1:subcmdIndex])
+ 
+ 	if *versionFlag {
+-		fmt.Printf("%s %s\n", Version, Commit)
++		fmt.Printf("git-who %s (%s)\n", Version, Commit)
++		fmt.Printf("Go: %s\n", runtime.Version())
++		fmt.Printf("Platform: %s/%s\n", runtime.GOOS, runtime.GOARCH)
+ 		return
+ 	}
+ 

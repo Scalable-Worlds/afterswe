@@ -1,0 +1,22 @@
+diff --git a/packages/skillport-core/src/skillport/interfaces/cli/commands/show.py b/packages/skillport-core/src/skillport/interfaces/cli/commands/show.py
+index 5bf20fa..6b6e3f0 100644
+--- a/packages/skillport-core/src/skillport/interfaces/cli/commands/show.py
++++ b/packages/skillport-core/src/skillport/interfaces/cli/commands/show.py
+@@ -2,6 +2,7 @@
+ 
+ import typer
+ from rich.markdown import Markdown
++from rich.markup import escape
+ from rich.panel import Panel
+ 
+ from skillport.shared.exceptions import SkillNotFoundError
+@@ -46,6 +47,9 @@ def show(
+     header = f"[bold]{detail.name}[/bold]\n\n{detail.description}"
+     if detail.category:
+         header += f"\n\n[dim]Category:[/dim] [magenta]{detail.category}[/magenta]"
++    if detail.tags:
++        tags = ", ".join(escape(t) for t in detail.tags)
++        header += f"\n[dim]Tags:[/dim] [cyan]{tags}[/cyan]"
+     header += f"\n[dim]Path:[/dim] {detail.path}"
+ 
+     console.print(

@@ -1,0 +1,7 @@
+{
+ "task": "jrnl-short-narrow",
+ "project": "jrnl",
+ "command": "short",
+ "request": "narrow",
+ "k": 1
+}

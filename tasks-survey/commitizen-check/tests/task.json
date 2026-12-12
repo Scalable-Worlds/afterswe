@@ -1,0 +1,7 @@
+{
+ "task": "commitizen-check",
+ "project": "commitizen",
+ "command": "check",
+ "request": "open",
+ "k": 1
+}

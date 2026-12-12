@@ -1,0 +1,7 @@
+{
+ "task": "prek-run-narrow",
+ "project": "prek",
+ "command": "run",
+ "request": "narrow",
+ "k": 1
+}

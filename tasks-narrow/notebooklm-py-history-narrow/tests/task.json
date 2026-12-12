@@ -1,0 +1,7 @@
+{
+ "task": "notebooklm-py-history-narrow",
+ "project": "notebooklm-py",
+ "command": "history",
+ "request": "narrow",
+ "k": 1
+}

@@ -1,0 +1,60 @@
+diff --git a/internal/subcommands/tree.go b/internal/subcommands/tree.go
+index f264ce6..43a23a8 100644
+--- a/internal/subcommands/tree.go
++++ b/internal/subcommands/tree.go
+@@ -254,7 +254,7 @@ func toLines(
+ 	}
+ 
+ 	line.tally = node.Tally
+-	line.metric = fmtTallyMetric(node.Tally, opts)
++	line.metric = fmtTallyMetric(node.Tally, node.TotalCommits, opts)
+ 	line.showLine = node.InWorkTree || opts.showHidden
+ 	line.dimTally = len(node.Children) > 0
+ 	line.dimPath = !node.InWorkTree
+@@ -306,10 +306,14 @@ func toLines(
+ 	return lines
+ }
+ 
+-func fmtTallyMetric(t tally.FinalTally, opts printTreeOpts) string {
++func fmtTallyMetric(t tally.FinalTally, totalCommits int, opts printTreeOpts) string {
+ 	switch opts.mode {
+ 	case tally.CommitMode:
+-		return fmt.Sprintf("(%s)", format.Number(t.Commits))
++		percentage := 0
++		if totalCommits > 0 {
++			percentage = (t.Commits*100 + totalCommits/2) / totalCommits
++		}
++		return fmt.Sprintf("(%s, %d%%)", format.Number(t.Commits), percentage)
+ 	case tally.FilesMode:
+ 		return fmt.Sprintf("(%s)", format.Number(t.FileCount))
+ 	case tally.LinesMode:
+diff --git a/internal/tally/tree.go b/internal/tally/tree.go
+index 7dbfbd2..9b3dc96 100644
+--- a/internal/tally/tree.go
++++ b/internal/tally/tree.go
+@@ -17,10 +17,11 @@ var EmptyTreeErr = errors.New("No commits; tree is empty.")
+ 
+ // A file tree of edits to the repo
+ type TreeNode struct {
+-	Tally      FinalTally
+-	Children   map[string]*TreeNode
+-	InWorkTree bool // In git working tree/directory
+-	tallies    map[string]Tally
++	Tally        FinalTally
++	TotalCommits int
++	Children     map[string]*TreeNode
++	InWorkTree   bool // In git working tree/directory
++	tallies      map[string]Tally
+ }
+ 
+ func newNode(inWTree bool) *TreeNode {
+@@ -89,6 +90,9 @@ func (t *TreeNode) Rank(mode TallyMode) *TreeNode {
+ 	// Pick best tally for the node according to the tally mode
+ 	sorted := Rank(t.tallies, mode)
+ 	t.Tally = sorted[0]
++	for _, tally := range t.tallies {
++		t.TotalCommits += tally.Final().Commits
++	}
+ 	return t
+ }
+ 

@@ -1,0 +1,48 @@
+diff --git a/dotbins/cli.py b/dotbins/cli.py
+index eacd9b9..7b1c9a7 100644
+--- a/dotbins/cli.py
++++ b/dotbins/cli.py
+@@ -376,7 +376,11 @@ def main() -> None:  # pragma: no cover
+             if config._update_summary.failed:
+                 sys.exit(1)
+         elif args.command == "readme":
+-            config.generate_readme(not args.no_file, args.verbose)
++            config.generate_readme(
++                write_file=not args.no_file,
++                verbose=args.verbose,
++                print_content=not args.no_print,
++            )
+         elif args.command == "status":
+             platform = args.platform
+             arch = args.architecture
+diff --git a/dotbins/config.py b/dotbins/config.py
+index 63a74e1..0828c3c 100644
+--- a/dotbins/config.py
++++ b/dotbins/config.py
+@@ -150,17 +150,21 @@ class Config:
+                         if binary.is_file():
+                             binary.chmod(binary.stat().st_mode | 0o755)
+ 
+-    def generate_readme(self: Config, write_file: bool = True, verbose: bool = False) -> None:
++    def generate_readme(
++        self: Config,
++        write_file: bool = True,
++        verbose: bool = False,
++        print_content: bool = False,
++    ) -> None:
+         """Generate a README.md file in the tools directory with information about installed tools.
+ 
+         Args:
+-            write_file: Whether to write the README to a file. If False, the README is only generated
+-                but not written to disk.
++            write_file: Whether to write the README to a file.
+             verbose: Whether to print verbose output.
++            print_content: Whether to print the README content to the terminal.
+ 
+         """
+-        if write_file:
+-            write_readme_file(self, verbose=verbose)
++        write_readme_file(self, write_file=write_file, print_content=print_content, verbose=verbose)
+ 
+     def sync_tools(
+         self,

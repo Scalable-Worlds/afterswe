@@ -1,0 +1,74 @@
+diff --git a/README.md b/README.md
+index 7a9ac91..060d4e4 100644
+--- a/README.md
++++ b/README.md
+@@ -91,10 +91,15 @@ notebooklm add-url <notebook_id> "https://en.wikipedia.org/wiki/Artificial_intel
+ # Ask a question
+ notebooklm query <notebook_id> "Summarize the history of AI"
+ 
++# Ask for a shorter answer
++notebooklm query <notebook_id> "What are the key findings?" --short
++
+ # Generate a podcast
+ notebooklm audio <notebook_id> --instructions "Make it humorous and casual"
+ ```
+ 
++`--short` asks NotebookLM to answer concisely; it does not enforce a fixed length.
++
+ ### Python API
+ ```python
+ import asyncio
+diff --git a/src/notebooklm/notebooklm_cli.py b/src/notebooklm/notebooklm_cli.py
+index 9bbf6a8..fd95de1 100644
+--- a/src/notebooklm/notebooklm_cli.py
++++ b/src/notebooklm/notebooklm_cli.py
+@@ -419,10 +419,13 @@ def rename_notebook(ctx, notebook_id, new_title):
+ @click.argument("notebook_id")
+ @click.argument("query_text")
+ @click.option("--conversation-id", default=None, help="Continue a conversation")
++@click.option("--short", is_flag=True, help="Ask for a concise answer.")
+ @click.pass_context
+-def query_notebook(ctx, notebook_id, query_text, conversation_id):
++def query_notebook(ctx, notebook_id, query_text, conversation_id, short):
+     """Query a notebook (chat)."""
+     try:
++        if short:
++            query_text = f"{query_text}\n\nPlease answer concisely."
+         cookies, csrf, session_id = get_client(ctx)
+         auth = AuthTokens(cookies=cookies, csrf_token=csrf, session_id=session_id)
+ 
+diff --git a/tests/unit/test_cli.py b/tests/unit/test_cli.py
+index d669660..4b38658 100644
+--- a/tests/unit/test_cli.py
++++ b/tests/unit/test_cli.py
+@@ -98,6 +98,30 @@ class TestAddSource:
+         assert result.exit_code == 0
+ 
+ 
++class TestQuery:
++    @pytest.mark.parametrize("short", [False, True])
++    def test_query_length_option(self, runner, mock_auth, short):
++        with patch("notebooklm.notebooklm_cli.NotebookLMClient") as client_cls, patch(
++            "notebooklm.notebooklm_cli.fetch_tokens", return_value=("csrf", "session")
++        ):
++            client = MagicMock()
++            client.__aenter__ = AsyncMock(return_value=client)
++            client.__aexit__ = AsyncMock(return_value=None)
++            client.query = AsyncMock(return_value={
++                "answer": "Answer", "conversation_id": "conv", "turn_number": 1
++            })
++            client_cls.return_value = client
++            args = ["query", "nb", "What happened?", "--conversation-id", "conv"]
++            if short:
++                args.append("--short")
++            result = runner.invoke(cli, args)
++
++        assert result.exit_code == 0
++        question = "What happened?" + ("\n\nPlease answer concisely." if short else "")
++        client.query.assert_awaited_once_with("nb", question, conversation_id="conv")
++        assert "Answer" in result.output
++
++
+ class TestGenerateAudio:
+     def test_audio_command_exists(self, runner):
+         result = runner.invoke(cli, ["audio", "--help"])

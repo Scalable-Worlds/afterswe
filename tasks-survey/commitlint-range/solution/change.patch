@@ -1,0 +1,94 @@
+diff --git a/@commitlint/format/src/format.test.ts b/@commitlint/format/src/format.test.ts
+index 6e150004..dbf50d7a 100644
+--- a/@commitlint/format/src/format.test.ts
++++ b/@commitlint/format/src/format.test.ts
+@@ -374,3 +374,38 @@ test("format result should not contain `Get help` prefix if helpUrl is not provi
+ 
+ 	expect(actual).not.toEqual(expect.arrayContaining([expect.stringContaining("Get help:")]));
+ });
++
++test("format prints the help link once and a total for multiple messages", () => {
++	const error = { level: 2 as const, name: "type-enum", message: "bad type" };
++	const actual = format(
++		{
++			results: [
++				{ errors: [error], warnings: [], input: "foo: one" },
++				{ errors: [], warnings: [], input: "feat: two" },
++				{ errors: [error], warnings: [], input: "foo: three" },
++			],
++		},
++		{ color: false, helpUrl: "https://example.com" },
++	);
++
++	expect(actual.split("Get help:")).toHaveLength(2);
++	expect(actual).toContain("2 of 3 messages have problems");
++	expect(actual.trimEnd().endsWith("Get help: https://example.com")).toBe(true);
++});
++
++test("format omits the total for a single message", () => {
++	const actual = format(
++		{
++			results: [
++				{
++					errors: [{ level: 2 as const, name: "type-enum", message: "bad type" }],
++					warnings: [],
++					input: "foo: one",
++				},
++			],
++		},
++		{ color: false },
++	);
++
++	expect(actual).not.toContain("have problems");
++});
+diff --git a/@commitlint/format/src/format.ts b/@commitlint/format/src/format.ts
+index 4360c19b..315303e1 100644
+--- a/@commitlint/format/src/format.ts
++++ b/@commitlint/format/src/format.ts
+@@ -16,14 +16,40 @@ const DEFAULT_COLORS: readonly [PicocolorsColor, PicocolorsColor, PicocolorsColo
+ 
+ export function format(report: FormattableReport = {}, options: FormatOptions = {}): string {
+ 	const { results = [] } = report;
+-	const fi = (result: FormattableResult & WithInput) => formatInput(result, options);
+-	const fr = (result: FormattableResult) => formatResult(result, options);
++	const { helpUrl, ...perResultOptions } = options;
++	const fi = (result: FormattableResult & WithInput) => formatInput(result, perResultOptions);
++	const fr = (result: FormattableResult) => formatResult(result, perResultOptions);
+ 
+-	return results
+-		.filter((r) => Array.isArray(r.warnings) || Array.isArray(r.errors))
++	const formattable = results.filter((r) => Array.isArray(r.warnings) || Array.isArray(r.errors));
++	const blocks = formattable
+ 		.map((result) => [...fi(result), ...fr(result)])
+-		.reduce((acc, item) => (Array.isArray(item) ? [...acc, ...item] : [...acc, item]), [])
+-		.join("\n");
++		.reduce((acc, item) => (Array.isArray(item) ? [...acc, ...item] : [...acc, item]), []);
++
++	// Summarise across all messages so a long range does not end in a wall of output.
++	const failing = formattable.filter(
++		(r) => (r.errors ?? []).length > 0 || (r.warnings ?? []).length > 0,
++	);
++	if (failing.length === 0) {
++		return blocks.join("\n");
++	}
++
++	const footer: string[] = [];
++	if (formattable.length > 1) {
++		const totals: FormattableResult = {
++			errors: failing.flatMap((r) => r.errors ?? []),
++			warnings: failing.flatMap((r) => r.warnings ?? []),
++		};
++		const sign = selectSign(totals);
++		const deco = options.color === false ? sign : pc[selectColor(totals)](sign);
++		const summary = `${deco}   ${failing.length} of ${formattable.length} messages have problems`;
++		footer.push(options.color === false ? summary : pc.bold(summary));
++	}
++
++	if (helpUrl) {
++		footer.push(`ⓘ   Get help: ${helpUrl}`);
++	}
++
++	return [...blocks, ...footer].join("\n");
+ }
+ 
+ function formatInput(result: FormattableResult & WithInput, options: FormatOptions = {}): string[] {

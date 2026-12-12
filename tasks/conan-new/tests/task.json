@@ -1,0 +1,7 @@
+{
+ "task": "conan-new",
+ "project": "conan",
+ "command": "new",
+ "request": "open",
+ "k": 2
+}

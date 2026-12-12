@@ -1,0 +1,22 @@
+diff --git a/dotbins/cli.py b/dotbins/cli.py
+index eacd9b9..6f8331f 100644
+--- a/dotbins/cli.py
++++ b/dotbins/cli.py
+@@ -3,6 +3,7 @@
+ from __future__ import annotations
+ 
+ import argparse
++import platform
+ import sys
+ from pathlib import Path
+ 
+@@ -349,6 +350,9 @@ def main() -> None:  # pragma: no cover
+             return
+         if args.command == "version":
+             log(f"[yellow]dotbins[/] [bold]v{__version__}[/]")
++            log(f"Python: {platform.python_version()} ({sys.executable})")
++            log(f"Platform: {platform.platform()}")
++            log(f"Architecture: {platform.machine()}")
+             return
+ 
+         config = Config.from_file(args.config_file)

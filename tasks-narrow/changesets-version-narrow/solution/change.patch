@@ -1,0 +1,34 @@
+diff --git a/.changeset/version-summary.md b/.changeset/version-summary.md
+new file mode 100644
+index 0000000..723e803
+--- /dev/null
++++ b/.changeset/version-summary.md
+@@ -0,0 +1,5 @@
++---
++"@changesets/cli": minor
++---
++
++`changeset version` now prints which packages were updated and their old and new versions.
+diff --git a/packages/cli/src/commands/version/index.ts b/packages/cli/src/commands/version/index.ts
+index 9b5b906..bbe5561 100644
+--- a/packages/cli/src/commands/version/index.ts
++++ b/packages/cli/src/commands/version/index.ts
+@@ -124,6 +124,18 @@ You can then run ${c.cyan("changeset version")} again to do a normal release.
+     contextDir,
+   );
+ 
++  const updatedPackages = releasePlan.releases.flatMap((release) =>
++    release.newVersion !== undefined &&
++    release.newVersion !== release.oldVersion
++      ? [
++          `${c.blue(release.name)}: ${release.oldVersion} → ${c.green(release.newVersion)}`,
++        ]
++      : [],
++  );
++  if (updatedPackages.length > 0) {
++    log.info(`Updated packages:\n${updatedPackages.join("\n")}`);
++  }
++
+   const [{ getVersionMessage }, commitOpts] = await getCommitFunctions(
+     releaseConfig.commit,
+     cwd,

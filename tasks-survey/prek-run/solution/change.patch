@@ -1,0 +1,437 @@
+diff --git a/crates/prek/src/cli/run/output.rs b/crates/prek/src/cli/run/output.rs
+index 3cfdc275..87916fe6 100644
+--- a/crates/prek/src/cli/run/output.rs
++++ b/crates/prek/src/cli/run/output.rs
+@@ -334,6 +334,17 @@ impl RunReport {
+             self.render_final_diff(workspace.root()).await?;
+         }
+ 
++        // A single failure is easy to spot in the report. With several, their
++        // output pushes earlier failures off screen, so list them all at the end.
++        if summary.failures.len() > 1 {
++            let mut stdout = self.printer.stdout_important();
++            let heading = format!("{} failures:", summary.failures.len());
++            writeln!(stdout, "\n{}", heading.red().bold())?;
++            for failure in &summary.failures {
++                writeln!(stdout, "  - {failure}")?;
++            }
++        }
++
+         if summary.failed {
+             Ok(ExitStatus::Failure)
+         } else {
+@@ -403,6 +414,36 @@ impl RunReport {
+ }
+ 
+ impl ProjectRunResult<'_> {
++    /// Describes each failure shown in this project's report. A group failure is
++    /// listed separately because the modified files cannot be attributed to any
++    /// one of the hooks that ran together.
++    pub(super) fn failure_labels(&self, show_project: bool) -> Vec<String> {
++        let project = if show_project {
++            format!(" {}", format!("({})", self.project.display_name()).dimmed())
++        } else {
++            String::new()
++        };
++        let mut labels = Vec::new();
++        for group in &self.groups {
++            if group.shows_group_failure(self.report_filter) {
++                let names = group
++                    .results
++                    .iter()
++                    .filter(|result| result.status.was_executed())
++                    .map(|result| result.hook.name.as_str())
++                    .collect::<Vec<_>>()
++                    .join(", ");
++                labels.push(format!("files were modified by one of: {names}{project}"));
++            }
++            for result in &group.results {
++                if result.status.is_failure() && self.report_filter.shows(result.status) {
++                    labels.push(format!("{}{project}", result.hook.name));
++                }
++            }
++        }
++        labels
++    }
++
+     fn has_visible_report(&self) -> bool {
+         self.groups
+             .iter()
+diff --git a/crates/prek/src/cli/run/run.rs b/crates/prek/src/cli/run/run.rs
+index 52bd05cb..16eeb8d5 100644
+--- a/crates/prek/src/cli/run/run.rs
++++ b/crates/prek/src/cli/run/run.rs
+@@ -640,7 +640,7 @@ async fn run_hooks<'paths>(
+         let mut stop_after_level = false;
+         for project_result in project_results {
+             stop_after_level |= project_result.stop_after_level;
+-            summary.include(&project_result);
++            summary.include(&project_result, show_project_headers);
+             report.write_project(project_result)?;
+         }
+ 
+@@ -732,11 +732,14 @@ impl HookGroupResult {
+ pub(super) struct RunSummary {
+     pub(super) failed: bool,
+     pub(super) modified_files: bool,
++    /// One line per visible failure, in report order, for the closing recap.
++    pub(super) failures: Vec<String>,
+ }
+ 
+ impl RunSummary {
+-    fn include(&mut self, result: &ProjectRunResult<'_>) {
++    fn include(&mut self, result: &ProjectRunResult<'_>, show_project: bool) {
+         self.failed |= result.failed();
++        self.failures.extend(result.failure_labels(show_project));
+         self.modified_files |= result
+             .groups
+             .iter()
+diff --git a/crates/prek/tests/builtin_hooks.rs b/crates/prek/tests/builtin_hooks.rs
+index 1e228f87..82c9545f 100644
+--- a/crates/prek/tests/builtin_hooks.rs
++++ b/crates/prek/tests/builtin_hooks.rs
+@@ -223,7 +223,7 @@ fn pattern_hooks_support_lookaround() {
+         ])
+         .init_git();
+ 
+-    cmd_snapshot!(context, context.run(), @r#"
++    cmd_snapshot!(context, context.run(), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -252,8 +252,14 @@ fn pattern_hooks_support_lookaround() {
+ 
+       private.txt: filename does not match any required pattern
+ 
++    4 failures:
++      - deny patterns
++      - require patterns
++      - deny filename patterns
++      - require filename patterns
++
+     ----- stderr -----
+-    "#);
++    ");
+ }
+ 
+ #[test]
+@@ -940,7 +946,7 @@ fn file_contents_sorter_check() -> Result<()> {
+         modified.push(fs_err::metadata(&path)?.modified()?);
+     }
+ 
+-    cmd_snapshot!(context, context.run(), @r#"
++    cmd_snapshot!(context, context.run(), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -958,8 +964,12 @@ fn file_contents_sorter_check() -> Result<()> {
+       Would sort unique-crlf.txt
+       Would sort unique-dirty.txt
+ 
++    2 failures:
++      - case-insensitive sorter
++      - unique sorter
++
+     ----- stderr -----
+-    "#);
++    ");
+     cmd_snapshot!(context, context.run().arg("--files").args(["case-clean.txt", "unique-clean.txt", "unique-empty.txt"]), @r#"
+     success: true
+     exit_code: 0
+@@ -1921,7 +1931,7 @@ fn builtin_hooks_workspace_mode() {
+         .init_git();
+ 
+     // First run: expect failures and auto-fixes where applicable.
+-    cmd_snapshot!(context, context.run(), @r#"
++    cmd_snapshot!(context, context.run(), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -2010,8 +2020,16 @@ fn builtin_hooks_workspace_mode() {
+         app/invalid.yaml
+         app/trailing_ws.txt
+ 
++    6 failures:
++      - fix end of files (app)
++      - check yaml (app)
++      - check json (app)
++      - mixed line ending (app)
++      - trim trailing whitespace (app)
++      - check for added large files (app)
++
+     ----- stderr -----
+-    "#);
++    ");
+ 
+     // Manually fix the files that can't be auto-fixed.
+     context.write_file("app/invalid.yaml", "a:\n  b: c\n");
+diff --git a/crates/prek/tests/meta_hooks.rs b/crates/prek/tests/meta_hooks.rs
+index d7ebec54..461438db 100644
+--- a/crates/prek/tests/meta_hooks.rs
++++ b/crates/prek/tests/meta_hooks.rs
+@@ -33,7 +33,7 @@ fn meta_hooks() {
+     "})
+         .init_git();
+ 
+-    cmd_snapshot!(context, context.run(), @r#"
++    cmd_snapshot!(context, context.run(), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -59,8 +59,12 @@ fn meta_hooks() {
+     match no files.......................................(no files to check)Skipped
+     useless exclude..........................................................Passed
+ 
++    2 failures:
++      - Check hooks apply
++      - Check useless excludes
++
+     ----- stderr -----
+-    "#);
++    ");
+ }
+ 
+ #[test]
+@@ -232,7 +236,7 @@ fn meta_hooks_workspace() {
+         .with_config("repos: []")
+         .init_git();
+ 
+-    cmd_snapshot!(context, context.run(), @r#"
++    cmd_snapshot!(context, context.run(), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -259,8 +263,12 @@ fn meta_hooks_workspace() {
+       match no files.....................................(no files to check)Skipped
+       useless exclude........................................................Passed
+ 
++    2 failures:
++      - Check hooks apply (app)
++      - Check useless excludes (app)
++
+     ----- stderr -----
+-    "#);
++    ");
+ }
+ 
+ #[test]
+diff --git a/crates/prek/tests/run/execution.rs b/crates/prek/tests/run/execution.rs
+index dd9323c2..496b2b3f 100644
+--- a/crates/prek/tests/run/execution.rs
++++ b/crates/prek/tests/run/execution.rs
+@@ -51,6 +51,11 @@ fn run_basic() {
+ 
+       Sorting file.txt
+ 
++    3 failures:
++      - trim trailing whitespace
++      - fix end of files
++      - fix requirements.txt
++
+     ----- stderr -----
+     ");
+ 
+diff --git a/crates/prek/tests/run/files.rs b/crates/prek/tests/run/files.rs
+index 7021135b..79de052a 100644
+--- a/crates/prek/tests/run/files.rs
++++ b/crates/prek/tests/run/files.rs
+@@ -82,7 +82,7 @@ fn files_and_exclude() {
+     "});
+     context.git().add(".");
+ 
+-    cmd_snapshot!(context, context.run(), @r"
++    cmd_snapshot!(context, context.run(), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -98,6 +98,10 @@ fn files_and_exclude() {
+       ['file.txt']
+     check json...........................................(no files to check)Skipped
+ 
++    2 failures:
++      - trailing whitespace
++      - fix end of files
++
+     ----- stderr -----
+     ");
+ 
+@@ -124,7 +128,7 @@ fn files_and_exclude() {
+     "});
+     context.git().add(".");
+ 
+-    cmd_snapshot!(context, context.run(), @r"
++    cmd_snapshot!(context, context.run(), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -140,6 +144,10 @@ fn files_and_exclude() {
+ 
+       ['file.txt']
+ 
++    2 failures:
++      - fix end of files
++      - check json
++
+     ----- stderr -----
+     ");
+ }
+@@ -187,7 +195,7 @@ fn file_types() {
+     "#});
+     context.git().add(".");
+ 
+-    cmd_snapshot!(context, context.run(), @r#"
++    cmd_snapshot!(context, context.run(), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -208,8 +216,13 @@ fn file_types() {
+       ['.pre-commit-config.yaml', 'file.txt', 'main.py']
+     trailing-whitespace..................................(no files to check)Skipped
+ 
++    3 failures:
++      - trailing-whitespace
++      - trailing-whitespace
++      - trailing-whitespace
++
+     ----- stderr -----
+-    "#);
++    ");
+ }
+ 
+ /// Later filters must use the initial shebang and text/binary tags even after a hook rewrites them.
+diff --git a/crates/prek/tests/run/git.rs b/crates/prek/tests/run/git.rs
+index 88c41d7d..6989ebce 100644
+--- a/crates/prek/tests/run/git.rs
++++ b/crates/prek/tests/run/git.rs
+@@ -958,7 +958,7 @@ fn run_last_commit() {
+ 
+     // Run with --last-commit should only check files from the last commit
+     // This should only process file1.txt and file3.txt, NOT file2.txt
+-    cmd_snapshot!(context, context.run().arg("--last-commit"), @r"
++    cmd_snapshot!(context, context.run().arg("--last-commit"), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -977,6 +977,10 @@ fn run_last_commit() {
+ 
+       Fixing file3.txt
+ 
++    2 failures:
++      - trim trailing whitespace
++      - fix end of files
++
+     ----- stderr -----
+     ");
+ 
+@@ -986,7 +990,7 @@ fn run_last_commit() {
+ 
+     // Run with --all-files should check ALL files including file2.txt
+     // This demonstrates that file2.txt was indeed filtered out in the previous test
+-    cmd_snapshot!(context, context.run().arg("--all-files"), @r"
++    cmd_snapshot!(context, context.run().arg("--all-files"), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -1006,6 +1010,10 @@ fn run_last_commit() {
+ 
+       Fixing file3.txt
+ 
++    2 failures:
++      - trim trailing whitespace
++      - fix end of files
++
+     ----- stderr -----
+     ");
+ }
+diff --git a/crates/prek/tests/run/output.rs b/crates/prek/tests/run/output.rs
+index ece21b54..89003f69 100644
+--- a/crates/prek/tests/run/output.rs
++++ b/crates/prek/tests/run/output.rs
+@@ -685,7 +685,7 @@ fn show_diff_on_failure() {
+ 
+     // Run in the root
+     // Since we add a new subproject, use `--refresh` to find that.
+-    cmd_snapshot!(context, context.run().env_remove(EnvVars::CI).arg("--show-diff-on-failure").arg("--refresh"), @r#"
++    cmd_snapshot!(context, context.run().env_remove(EnvVars::CI).arg("--show-diff-on-failure").arg("--refresh"), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -715,8 +715,12 @@ fn show_diff_on_failure() {
+      Added line
+     +Added line
+ 
++    2 failures:
++      - modify (app)
++      - modify (<workspace>)
++
+     ----- stderr -----
+-    "#);
++    ");
+ }
+ 
+ /// When a later hook restores the file, CI reports the empty diff and the run still fails.
+@@ -751,6 +755,10 @@ fn show_diff_on_failure_reverted_changes() {
+     - files were modified by this hook
+     Hooks made changes, but the final diff is empty; later hooks may have reverted them.
+ 
++    2 failures:
++      - edit
++      - restore
++
+     ----- stderr -----
+     ");
+ }
+diff --git a/crates/prek/tests/run/scheduling.rs b/crates/prek/tests/run/scheduling.rs
+index 95c2d82a..53a44a9e 100644
+--- a/crates/prek/tests/run/scheduling.rs
++++ b/crates/prek/tests/run/scheduling.rs
+@@ -598,6 +598,11 @@ fn fail_fast_stops_after_read_only_group() {
+ 
+       Same group still runs
+ 
++    3 failures:
++      - trailing-whitespace
++      - trailing-whitespace
++      - trailing-whitespace
++
+     ----- stderr -----
+     ");
+ }
+@@ -766,6 +771,10 @@ fn builtin_file_cache_respects_workspace_changes() {
+     After JSON...............................................................Passed
+     After contents...........................................................Passed
+ 
++    2 failures:
++      - files were modified by one of: Mixed JSON, replace patterns, Mixed contents
++      - replace patterns
++
+     ----- stderr -----
+     ");
+     assert_eq!(context.read("file.json"), "{\"new\": true}\n");
+diff --git a/crates/prek/tests/run/selection.rs b/crates/prek/tests/run/selection.rs
+index 3be950e5..b8213560 100644
+--- a/crates/prek/tests/run/selection.rs
++++ b/crates/prek/tests/run/selection.rs
+@@ -584,7 +584,7 @@ fn skips() {
+     "#})
+         .init_git();
+ 
+-    cmd_snapshot!(context, context.run().env("SKIP", "end-of-file-fixer"), @r#"
++    cmd_snapshot!(context, context.run().env("SKIP", "end-of-file-fixer"), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+@@ -596,8 +596,12 @@ fn skips() {
+     - hook id: check-json
+     - exit code: 1
+ 
++    2 failures:
++      - trailing-whitespace
++      - check json
++
+     ----- stderr -----
+-    "#);
++    ");
+ 
+     cmd_snapshot!(context, context.run().env("SKIP", "trailing-whitespace,end-of-file-fixer"), @r#"
+     success: false

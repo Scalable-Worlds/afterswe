@@ -1,0 +1,189 @@
+diff --git a/@commitlint/cli/src/cli.test.ts b/@commitlint/cli/src/cli.test.ts
+index 56bb3d80..c89071c9 100644
+--- a/@commitlint/cli/src/cli.test.ts
++++ b/@commitlint/cli/src/cli.test.ts
+@@ -139,6 +139,20 @@ test("regression test for running with --last flag", async () => {
+ 	expect(output.stderr).toEqual("");
+ });
+ 
++test("shows the matching hash for each invalid commit in a range", async () => {
++	const cwd = await gitBootstrap("fixtures/default");
++	await x("git", ["commit", "--allow-empty", "-m", "initial"], { nodeOptions: { cwd } });
++	const base = (await x("git", ["rev-parse", "HEAD"], { nodeOptions: { cwd } })).stdout.trim();
++	await x("git", ["commit", "--allow-empty", "-m", "foo: repeated"], { nodeOptions: { cwd } });
++	const first = (await x("git", ["rev-parse", "HEAD"], { nodeOptions: { cwd } })).stdout.trim();
++	await x("git", ["commit", "--allow-empty", "-m", "foo: repeated"], { nodeOptions: { cwd } });
++	const second = (await x("git", ["rev-parse", "HEAD"], { nodeOptions: { cwd } })).stdout.trim();
++	const output = await cli(["--from", base, "--no-color"], { cwd })();
++	expect(output.stdout).toContain(`input (${first})`);
++	expect(output.stdout).toContain(`input (${second})`);
++	expect(output.stdout.match(/foo: repeated/g)).toHaveLength(2);
++});
++
+ test("should fail when --from and --to point to the same commit", async () => {
+ 	const cwd = await gitBootstrap("fixtures/default");
+ 	const result = cli(["--from", "abc123", "--to", "abc123"], { cwd })();
+diff --git a/@commitlint/cli/src/cli.ts b/@commitlint/cli/src/cli.ts
+index 3fb75a77..2b5b41c7 100644
+--- a/@commitlint/cli/src/cli.ts
++++ b/@commitlint/cli/src/cli.ts
+@@ -278,11 +278,16 @@ async function main(args: MainArgs): Promise<void> {
+ 				edit: flags.edit,
+ 				cwd: flags.cwd,
+ 				gitLogArgs: flags["git-log-args"],
++				includeHash: !flags.edit,
+ 			}));
+ 
+ 	const messages = (Array.isArray(input) ? input : [input])
+ 		.filter((message) => typeof message === "string")
+-		.filter((message) => message.trim() !== "")
++		.filter((message) => {
++			const content =
++				!fromStdin && !flags.edit ? message.slice(message.indexOf("\n") + 1) : message;
++			return content.trim() !== "";
++		})
+ 		.filter(Boolean);
+ 
+ 	if (messages.length === 0 && !checkFromRepository(flags)) {
+@@ -322,7 +327,17 @@ async function main(args: MainArgs): Promise<void> {
+ 		opts.parserOpts.commentChar = await getGitCommentString(flags.cwd);
+ 	}
+ 
+-	const results = await Promise.all(messages.map((message) => lint(message, loaded.rules, opts)));
++	const results = await Promise.all(
++		messages.map(async (message) => {
++			if (!fromStdin && !flags.edit) {
++				const newline = message.indexOf("\n");
++				const hash = message.slice(0, newline);
++				const result = await lint(message.slice(newline + 1), loaded.rules, opts);
++				return { ...result, hash };
++			}
++			return lint(message, loaded.rules, opts);
++		}),
++	);
+ 
+ 	let isRulesEmpty = false;
+ 	if (Object.keys(loaded.rules).length === 0) {
+diff --git a/@commitlint/format/src/format.ts b/@commitlint/format/src/format.ts
+index 4360c19b..01845aa3 100644
+--- a/@commitlint/format/src/format.ts
++++ b/@commitlint/format/src/format.ts
+@@ -28,7 +28,7 @@ export function format(report: FormattableReport = {}, options: FormatOptions =
+ 
+ function formatInput(result: FormattableResult & WithInput, options: FormatOptions = {}): string[] {
+ 	const { color: enabled = true, legacyOutput = false } = options;
+-	const { errors = [], warnings = [], input = "" } = result;
++	const { errors = [], warnings = [], input = "", hash } = result;
+ 
+ 	if (!input) {
+ 		return [""];
+@@ -38,6 +38,7 @@ function formatInput(result: FormattableResult & WithInput, options: FormatOptio
+ 	const decoration = enabled ? pc.gray(sign) : sign;
+ 
+ 	const decoratedInput = enabled ? pc.bold(input) : input;
++	const hashLabel = hash ? ` (${hash})` : "";
+ 	const hasProblems = errors.length > 0 || warnings.length > 0;
+ 
+ 	if (!(options.verbose || hasProblems)) {
+@@ -46,10 +47,10 @@ function formatInput(result: FormattableResult & WithInput, options: FormatOptio
+ 
+ 	if (legacyOutput) {
+ 		// legacy: single line with 'input: ' prefix, no extra newlines or dashes
+-		return [`${decoration}   input: ${decoratedInput}`];
++		return [`${decoration}   input${hashLabel}: ${decoratedInput}`];
+ 	}
+ 
+-	return [`${decoration}   --- input ---\n${decoratedInput}`];
++	return [`${decoration}   --- input${hashLabel} ---\n${decoratedInput}`];
+ }
+ 
+ export function formatResult(
+diff --git a/@commitlint/read/src/get-history-commits.ts b/@commitlint/read/src/get-history-commits.ts
+index da67c88f..c6141042 100644
+--- a/@commitlint/read/src/get-history-commits.ts
++++ b/@commitlint/read/src/get-history-commits.ts
+@@ -5,7 +5,7 @@ export type HistoryCommitsOptions = GitLogParams & Record<string, unknown>;
+ // Get commit messages from history
+ export async function getHistoryCommits(
+ 	options: HistoryCommitsOptions,
+-	opts: { cwd?: string } = {},
++	opts: { cwd?: string; includeHash?: boolean } = {},
+ ): Promise<string[]> {
+ 	// Note: @conventional-changelog/git-client doesn't support arbitrary git
+ 	// log arguments. We extract and handle 'skip' manually here to preserve
+@@ -24,7 +24,9 @@ export async function getHistoryCommits(
+ 	const client = new GitClient(opts.cwd ?? process.cwd());
+ 
+ 	const data: string[] = [];
+-	for await (const commit of client.getRawCommits(gitOptions)) {
++	for await (const commit of client.getRawCommits(
++		opts.includeHash ? { ...gitOptions, format: "%H%n%B" } : gitOptions,
++	)) {
+ 		if (skipNum > 0) {
+ 			skipNum--;
+ 			continue;
+diff --git a/@commitlint/read/src/read.ts b/@commitlint/read/src/read.ts
+index b9d4d357..eda6cc50 100644
+--- a/@commitlint/read/src/read.ts
++++ b/@commitlint/read/src/read.ts
+@@ -13,13 +13,14 @@ interface GetCommitMessageOptions {
+ 	last?: boolean;
+ 	edit?: boolean | string;
+ 	gitLogArgs?: string;
++	includeHash?: boolean;
+ }
+ 
+ // Get commit messages
+ export default async function getCommitMessages(
+ 	settings: GetCommitMessageOptions,
+ ): Promise<string[]> {
+-	const { cwd, fromLastTag, to, last, edit, gitLogArgs } = settings;
++	const { cwd, fromLastTag, to, last, edit, gitLogArgs, includeHash } = settings;
+ 	let from = settings.from;
+ 
+ 	if (edit) {
+@@ -27,13 +28,21 @@ export default async function getCommitMessages(
+ 	}
+ 
+ 	if (last) {
+-		const gitCommandResult = await x("git", ["log", "-1", "--pretty=format:%B"], {
+-			nodeOptions: { cwd },
+-		});
++		const gitCommandResult = await x(
++			"git",
++			["log", "-1", includeHash ? "--pretty=format:%H%n%B" : "--pretty=format:%B"],
++			{
++				nodeOptions: { cwd },
++			},
++		);
+ 		// Keep the message as committed apart from the final newline.
+ 		let output = gitCommandResult.stdout.replace(/\r?\n$/, "");
+ 		// strip output of extra quotation marks ("")
+-		if (output[0] == '"' && output[output.length - 1] == '"') output = output.slice(1, -1);
++		const prefixLength = includeHash ? output.indexOf("\n") + 1 : 0;
++		const message = output.slice(prefixLength);
++		if (message[0] === '"' && message[message.length - 1] === '"') {
++			output = output.slice(0, prefixLength) + message.slice(1, -1);
++		}
+ 		return [output];
+ 	}
+ 
+@@ -94,5 +103,5 @@ export default async function getCommitMessages(
+ 		};
+ 	}
+ 
+-	return getHistoryCommits(gitOptions, { cwd });
++	return getHistoryCommits(gitOptions, { cwd, includeHash });
+ }
+diff --git a/@commitlint/types/src/format.ts b/@commitlint/types/src/format.ts
+index ba348240..6de0f000 100644
+--- a/@commitlint/types/src/format.ts
++++ b/@commitlint/types/src/format.ts
+@@ -17,6 +17,7 @@ export interface FormattableResult {
+ 
+ export interface WithInput {
+ 	input?: string;
++	hash?: string;
+ }
+ 
+ export interface FormattableReport {

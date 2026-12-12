@@ -1,0 +1,7 @@
+{
+ "task": "git-cliff-unreleased",
+ "project": "git-cliff",
+ "command": "unreleased",
+ "request": "open",
+ "k": 1
+}

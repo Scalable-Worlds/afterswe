@@ -1,0 +1,45 @@
+diff --git a/docs/cli-reference.rst b/docs/cli-reference.rst
+index c53d642..7f72c40 100644
+--- a/docs/cli-reference.rst
++++ b/docs/cli-reference.rst
+@@ -451,6 +451,7 @@ See :ref:`cli_search`.
+       --limit INTEGER        Number of rows to return - defaults to everything
+       --sql                  Show SQL query that would be run
+       --quote                Apply FTS quoting rules to search term
++      --include-rank         Include the search rank as a 'rank' column
+       --nl                   Output newline-delimited JSON
+       --arrays               Output rows as arrays instead of objects
+       --csv                  Output CSV
+diff --git a/sqlite_utils/cli.py b/sqlite_utils/cli.py
+index b684662..21ddd59 100644
+--- a/sqlite_utils/cli.py
++++ b/sqlite_utils/cli.py
+@@ -2343,6 +2343,9 @@ def _execute_query(
+     "--sql", "show_sql", is_flag=True, help="Show SQL query that would be run"
+ )
+ @click.option("--quote", is_flag=True, help="Apply FTS quoting rules to search term")
++@click.option(
++    "--include-rank", is_flag=True, help="Include the search rank as a 'rank' column"
++)
+ @output_options
+ @load_extension_option
+ @click.pass_context
+@@ -2354,6 +2357,7 @@ def search(
+     order,
+     show_sql,
+     quote,
++    include_rank,
+     column,
+     limit,
+     nl,
+@@ -2390,7 +2394,9 @@ def search(
+         for c in column:
+             if c not in table_columns:
+                 raise click.ClickException(f"Table '{dbtable}' has no column '{c}")
+-    sql = table_obj.search_sql(columns=column, order_by=order, limit=limit)
++    sql = table_obj.search_sql(
++        columns=column, order_by=order, limit=limit, include_rank=include_rank
++    )
+     if show_sql:
+         click.echo(sql)
+         return

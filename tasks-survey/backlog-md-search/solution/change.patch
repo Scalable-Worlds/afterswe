@@ -1,0 +1,45 @@
+diff --git a/src/cli.ts b/src/cli.ts
+index 3025053..bf4ac3d 100644
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -2524,7 +2524,40 @@ function searchResultsInPrintedOrder(results: SearchResult[], outputMode: "plain
+ 	return SEARCH_RESULT_TYPES.flatMap((type) => printable.filter((result) => result.type === type));
+ }
+ 
++const SEARCH_MATCH_LABELS: Record<string, string> = {
++	title: "title",
++	bodyText: "text",
++	id: "id",
++	idVariants: "id",
++	dependencyIds: "dependency",
++	modifiedFiles: "file",
++};
++const SEARCH_SNIPPET_CONTEXT = 30;
++
++/** One line per matched field: the field name and the text around its longest matching span. */
++function formatSearchMatchLines(result: SearchResult): string[] {
++	const seen = new Set<string>();
++	const lines: string[] = [];
++	for (const match of result.matches ?? []) {
++		const label = SEARCH_MATCH_LABELS[match.key ?? ""];
++		if (!label || typeof match.value !== "string" || match.indices.length === 0 || seen.has(label)) continue;
++		seen.add(label);
++		const [start, end] = match.indices.reduce((best, range) =>
++			range[1] - range[0] > best[1] - best[0] ? range : best,
++		);
++		const from = Math.max(0, start - SEARCH_SNIPPET_CONTEXT);
++		const to = Math.min(match.value.length, end + 1 + SEARCH_SNIPPET_CONTEXT);
++		const snippet = `${from > 0 ? "…" : ""}${match.value.slice(from, to)}${to < match.value.length ? "…" : ""}`;
++		lines.push(`    matched ${label}: ${snippet.replace(/\s+/g, " ").trim()}`);
++	}
++	return lines;
++}
++
+ function formatSearchResultRow(result: SearchResult): string {
++	return [formatSearchResultSummary(result), ...formatSearchMatchLines(result)].join("\n");
++}
++
++function formatSearchResultSummary(result: SearchResult): string {
+ 	const scoreText = formatScore(result.score);
+ 	if (result.type === "task") {
+ 		const { task } = result;

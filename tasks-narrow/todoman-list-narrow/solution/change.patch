@@ -1,0 +1,41 @@
+diff --git a/todoman/formatters.py b/todoman/formatters.py
+index 2424eef..330f7a9 100644
+--- a/todoman/formatters.py
++++ b/todoman/formatters.py
+@@ -117,9 +117,14 @@ class DefaultFormatter(Formatter):
+         return f'{action} "{todo.summary}"'
+ 
+     def compact(self, todo: Todo) -> str:
+-        return self.compact_multiple([todo])
++        return self._compact_lines([todo], hide_list=False, show_location=False)
+ 
+     def compact_multiple(self, todos: Iterable[Todo], hide_list: bool = False) -> str:
++        return self._compact_lines(todos, hide_list=hide_list, show_location=True)
++
++    def _compact_lines(
++        self, todos: Iterable[Todo], hide_list: bool, show_location: bool
++    ) -> str:
+         # TODO: format lines fuidly and drop the table
+         # it can end up being more readable when too many columns are empty.
+         # show dates that are in the future in yellow (in 24hs) or grey (future)
+@@ -135,6 +140,11 @@ class DefaultFormatter(Formatter):
+             else:
+                 categories = ""
+ 
++            if show_location and todo.location:
++                location = f" @ {todo.location}"
++            else:
++                location = ""
++
+             priority = click.style(
+                 self.format_priority_compact(todo.priority),
+                 fg="magenta",
+@@ -161,7 +171,7 @@ class DefaultFormatter(Formatter):
+             # split into parts to satisfy linter line too long
+             table.append(
+                 f"[{completed}] {todo.id} {priority} {due} "
+-                f"{recurring}{summary}{categories}"
++                f"{recurring}{summary}{categories}{location}"
+             )
+ 
+         return "\n".join(table)

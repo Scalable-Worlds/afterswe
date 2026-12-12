@@ -1,0 +1,7 @@
+{
+ "task": "spec-kit-ext-narrow",
+ "project": "spec-kit",
+ "command": "ext",
+ "request": "narrow",
+ "k": 1
+}

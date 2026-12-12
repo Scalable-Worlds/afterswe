@@ -1,0 +1,44 @@
+diff --git a/cmd/version.go b/cmd/version.go
+index 1fe987e..b22e86d 100644
+--- a/cmd/version.go
++++ b/cmd/version.go
+@@ -2,6 +2,7 @@ package cmd
+ 
+ import (
+ 	"fmt"
++	"runtime"
+ 	"strings"
+ )
+ 
+@@ -25,7 +26,7 @@ const ProductName = "yq"
+ // GetVersionDisplay composes the parts of the version in a way that's suitable
+ // for displaying to humans.
+ func GetVersionDisplay() string {
+-	return fmt.Sprintf("yq (https://github.com/mikefarah/yq/) version %s\n", getHumanVersion())
++	return fmt.Sprintf("yq (https://github.com/mikefarah/yq/) version %s (built with %s)\n", getHumanVersion(), runtime.Version())
+ }
+ 
+ func getHumanVersion() string {
+diff --git a/cmd/version_test.go b/cmd/version_test.go
+index 1ffc64a..a2a85aa 100644
+--- a/cmd/version_test.go
++++ b/cmd/version_test.go
+@@ -1,13 +1,16 @@
+ package cmd
+ 
+-import "testing"
++import (
++	"runtime"
++	"testing"
++)
+ 
+ func TestGetVersionDisplay(t *testing.T) {
+ 	var expectedVersion = ProductName + " (https://github.com/mikefarah/yq/) version " + Version
+ 	if VersionPrerelease != "" {
+ 		expectedVersion = expectedVersion + "-" + VersionPrerelease
+ 	}
+-	expectedVersion = expectedVersion + "\n"
++	expectedVersion = expectedVersion + " (built with " + runtime.Version() + ")\n"
+ 	tests := []struct {
+ 		name string
+ 		want string

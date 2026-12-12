@@ -1,0 +1,13 @@
+diff --git a/src/commands/config/show.rs b/src/commands/config/show.rs
+index 558921074..48c8dc2ea 100644
+--- a/src/commands/config/show.rs
++++ b/src/commands/config/show.rs
+@@ -607,7 +607,7 @@ fn render_user_config(out: &mut String, has_system_config: bool) -> anyhow::Resu
+         "{}",
+         format_heading(
+             "USER CONFIG",
+-            Some(&format!("@ {}", format_path_for_display(&config_path)))
++            Some(&format!("@ {}", config_path.display()))
+         )
+     )?;
+ 

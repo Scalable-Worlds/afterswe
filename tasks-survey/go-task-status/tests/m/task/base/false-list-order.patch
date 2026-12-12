@@ -1,0 +1,13 @@
+diff --git a/help.go b/help.go
+index c639936..133df7d 100644
+--- a/help.go
++++ b/help.go
+@@ -54,7 +54,7 @@ func (o ListOptions) Filters() []FilterFunc {
+ 	return filters
+ }
+ 
+-// ListTasks prints a list of tasks.
++// ListTasks prints a list of tasks, in the order in which they are defined in the Taskfile.
+ // Tasks that match the given filters will be excluded from the list.
+ // The function returns a boolean indicating whether tasks were found
+ // and an error if one was encountered while preparing the output.

@@ -1,0 +1,7 @@
+{
+ "task": "zoxide-remove-narrow",
+ "project": "zoxide",
+ "command": "remove",
+ "request": "narrow",
+ "k": 1
+}

@@ -1,0 +1,38 @@
+diff --git a/src/notebooklm/notebooklm_cli.py b/src/notebooklm/notebooklm_cli.py
+index 9bbf6a8..6dd6a7f 100644
+--- a/src/notebooklm/notebooklm_cli.py
++++ b/src/notebooklm/notebooklm_cli.py
+@@ -166,11 +166,12 @@ def list_notebooks(ctx):
+         table = Table(title="Notebooks")
+         table.add_column("ID", style="cyan")
+         table.add_column("Title", style="green")
++        table.add_column("Sources", style="magenta", justify="right")
+         table.add_column("Created", style="dim")
+ 
+         for nb in notebooks:
+             created = nb.created_at.strftime("%Y-%m-%d") if nb.created_at else "-"
+-            table.add_row(nb.id, nb.title, created)
++            table.add_row(nb.id, nb.title, str(nb.sources_count), created)
+ 
+         console.print(table)
+ 
+diff --git a/src/notebooklm/services/notebooks.py b/src/notebooklm/services/notebooks.py
+index de4442f..083a208 100644
+--- a/src/notebooklm/services/notebooks.py
++++ b/src/notebooklm/services/notebooks.py
+@@ -32,7 +32,14 @@ class Notebook:
+                 except (TypeError, ValueError):
+                     pass
+ 
+-        return cls(id=notebook_id, title=title, created_at=created_at)
++        sources_count = len(data[1]) if len(data) > 1 and isinstance(data[1], list) else 0
++
++        return cls(
++            id=notebook_id,
++            title=title,
++            created_at=created_at,
++            sources_count=sources_count,
++        )
+ 
+ 
+ class NotebookService:

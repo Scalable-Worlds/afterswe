@@ -1,0 +1,7 @@
+{
+ "task": "watson-frames-narrow",
+ "project": "watson",
+ "command": "frames",
+ "request": "narrow",
+ "k": 1
+}

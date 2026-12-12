@@ -1,0 +1,90 @@
+diff --git a/@commitlint/config-conventional/src/index.test.ts b/@commitlint/config-conventional/src/index.test.ts
+index 8e22c7d9..eb6ce8d8 100644
+--- a/@commitlint/config-conventional/src/index.test.ts
++++ b/@commitlint/config-conventional/src/index.test.ts
+@@ -68,7 +68,7 @@ const errors = {
+ 	},
+ 	typeEmpty: {
+ 		level: 2,
+-		message: "type may not be empty",
++		message: "type may not be empty (expected header format: type(scope): subject)",
+ 		name: "type-empty",
+ 		valid: false,
+ 	},
+@@ -80,7 +80,7 @@ const errors = {
+ 	}),
+ 	subjectEmpty: {
+ 		level: 2,
+-		message: "subject may not be empty",
++		message: "subject may not be empty (expected header format: type(scope): subject)",
+ 		name: "subject-empty",
+ 		valid: false,
+ 	},
+diff --git a/@commitlint/rules/src/subject-empty.test.ts b/@commitlint/rules/src/subject-empty.test.ts
+index e8c6440c..2af7301e 100644
+--- a/@commitlint/rules/src/subject-empty.test.ts
++++ b/@commitlint/rules/src/subject-empty.test.ts
+@@ -47,3 +47,8 @@ test('with subject fail for "always"', async () => {
+ 	const expected = false;
+ 	expect(actual).toEqual(expected);
+ });
++
++test('"never" names the expected header format when the header has no subject', async () => {
++	const [, actual] = subjectEmpty(await parse("feat(core):"), "never");
++	expect(actual).toEqual("subject may not be empty (expected header format: type(scope): subject)");
++});
+diff --git a/@commitlint/rules/src/subject-empty.ts b/@commitlint/rules/src/subject-empty.ts
+index d489b2c3..b73eb41e 100644
+--- a/@commitlint/rules/src/subject-empty.ts
++++ b/@commitlint/rules/src/subject-empty.ts
+@@ -5,9 +5,13 @@ import { SyncRule } from "@commitlint/types";
+ export const subjectEmpty: SyncRule = (parsed, when = "always") => {
+ 	const negated = when === "never";
+ 	const notEmpty = ensure.notEmpty(parsed.subject || "");
++	// An empty subject on a non-empty header usually means the header does not
++	// follow `type(scope): subject`, so say what the header should look like.
++	const hint =
++		negated && !notEmpty && parsed.header ? "(expected header format: type(scope): subject)" : null;
+ 
+ 	return [
+ 		negated ? notEmpty : !notEmpty,
+-		message(["subject", negated ? "may not" : "must", "be empty"]),
++		message(["subject", negated ? "may not" : "must", "be empty", hint]),
+ 	];
+ };
+diff --git a/@commitlint/rules/src/type-empty.test.ts b/@commitlint/rules/src/type-empty.test.ts
+index 48b5d3a8..73f1eabb 100644
+--- a/@commitlint/rules/src/type-empty.test.ts
++++ b/@commitlint/rules/src/type-empty.test.ts
+@@ -47,3 +47,13 @@ test('with type fail for "always"', async () => {
+ 	const expected = false;
+ 	expect(actual).toEqual(expected);
+ });
++
++test('"never" names the expected header format when the header has no type', async () => {
++	const [, actual] = typeEmpty(await parse("wip stuff"), "never");
++	expect(actual).toEqual("type may not be empty (expected header format: type(scope): subject)");
++});
++
++test('"never" omits the header hint when there is no header at all', async () => {
++	const [, actual] = typeEmpty({ type: null, header: null } as never, "never");
++	expect(actual).toEqual("type may not be empty");
++});
+diff --git a/@commitlint/rules/src/type-empty.ts b/@commitlint/rules/src/type-empty.ts
+index 867f6120..91dfb1ac 100644
+--- a/@commitlint/rules/src/type-empty.ts
++++ b/@commitlint/rules/src/type-empty.ts
+@@ -5,8 +5,12 @@ import { SyncRule } from "@commitlint/types";
+ export const typeEmpty: SyncRule = (parsed, when = "always") => {
+ 	const negated = when === "never";
+ 	const notEmpty = ensure.notEmpty(parsed.type || "");
++	// An empty type on a non-empty header usually means the header does not
++	// follow `type(scope): subject`, so say what the header should look like.
++	const hint =
++		negated && !notEmpty && parsed.header ? "(expected header format: type(scope): subject)" : null;
+ 	return [
+ 		negated ? notEmpty : !notEmpty,
+-		message(["type", negated ? "may not" : "must", "be empty"]),
++		message(["type", negated ? "may not" : "must", "be empty", hint]),
+ 	];
+ };

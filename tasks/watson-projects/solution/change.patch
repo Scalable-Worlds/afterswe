@@ -1,0 +1,55 @@
+diff --git a/docs/user-guide/commands.md b/docs/user-guide/commands.md
+index 18b0291..2d86fb5 100644
+--- a/docs/user-guide/commands.md
++++ b/docs/user-guide/commands.md
+@@ -387,11 +387,14 @@ Flag | Help
+ ## `projects`
+ 
+ ```bash
+-Usage:  watson projects [OPTIONS]
++Usage:  watson projects [OPTIONS] [QUERY]
+ ```
+ 
+ Display the list of all the existing projects.
+ 
++If QUERY is provided, only projects whose names contain it are displayed.
++Matching is case-insensitive.
++
+ Example:
+ 
+ 
+diff --git a/watson/cli.py b/watson/cli.py
+index 87f8ba0..e40be10 100644
+--- a/watson/cli.py
++++ b/watson/cli.py
+@@ -1485,11 +1485,14 @@ def log(  # noqa: PLR0912
+ 
+ 
+ @cli.command()
++@click.argument("query", required=False)
+ @click.pass_obj
+ @catch_watson_error
+-def projects(watson):
++def projects(watson, query):
+     """Display the list of all the existing projects.
+ 
++    Optionally, only display projects whose names contain QUERY (case-insensitive).
++
+     Example:
+ 
+     \b
+@@ -1498,9 +1501,13 @@ def projects(watson):
+     hubble
+     voyager1
+     voyager2
++
++    $ watson projects apollo
++    apollo11
+     """
+     for project in watson.projects:
+-        click.echo(style("project", project))
++        if query is None or query.casefold() in project.casefold():
++            click.echo(style("project", project))
+ 
+ 
+ @cli.command()

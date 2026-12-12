@@ -1,0 +1,15 @@
+# a second, smaller config, passed with --config-file
+tools_dir: ~/.dotbins
+
+platforms:
+  linux:
+    - amd64
+
+tools:
+  zoxide: ajeetdsouza/zoxide
+  ripgrep:
+    repo: BurntSushi/ripgrep
+    binary_name: rg
+  bat: sharkdp/bat
+  fzf: junegunn/fzf
+  fd: sharkdp/fd

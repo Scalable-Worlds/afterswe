@@ -1,0 +1,54 @@
+diff --git a/src/cmd/add.rs b/src/cmd/add.rs
+index 302ae0a..cfa5c32 100644
+--- a/src/cmd/add.rs
++++ b/src/cmd/add.rs
+@@ -18,12 +18,21 @@ impl Run for Add {
+ 
+         let mut db = Database::open()?;
+ 
++        let mut failed = 0usize;
+         for path in &self.paths {
+-            let path =
++            let resolved =
+                 if config::resolve_symlinks() { util::canonicalize } else { util::resolve_path }(
+                     path,
+-                )?;
+-            let path = util::path_to_str(&path)?;
++                );
++            let path = match resolved.and_then(|p| util::path_to_str(&p).map(str::to_owned)) {
++                Ok(path) => path,
++                Err(e) => {
++                    eprintln!("zoxide: {}: {e:#}", path.display());
++                    failed += 1;
++                    continue;
++                }
++            };
++            let path = path.as_str();
+ 
+             // Ignore path if it contains unsupported characters, or if it's in the exclude
+             // list.
+@@ -31,7 +40,9 @@ impl Run for Add {
+                 continue;
+             }
+             if !Path::new(path).is_dir() {
+-                bail!("not a directory: {path}");
++                eprintln!("zoxide: not a directory: {path}");
++                failed += 1;
++                continue;
+             }
+ 
+             let by = self.score.unwrap_or(1.0);
+@@ -41,6 +52,12 @@ impl Run for Add {
+         if db.dirty() {
+             db.age(max_age);
+         }
+-        db.save()
++        db.save()?;
++
++        // Valid paths are saved above; still report failure to the caller.
++        if failed > 0 {
++            bail!("{failed} of {} path(s) could not be added", self.paths.len());
++        }
++        Ok(())
+     }
+ }

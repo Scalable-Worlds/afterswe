@@ -1,0 +1,7 @@
+{
+ "task": "todoman-done-narrow",
+ "project": "todoman",
+ "command": "done",
+ "request": "narrow",
+ "k": 1
+}

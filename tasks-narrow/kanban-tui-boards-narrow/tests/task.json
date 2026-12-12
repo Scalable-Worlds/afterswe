@@ -1,0 +1,7 @@
+{
+ "task": "kanban-tui-boards-narrow",
+ "project": "kanban-tui",
+ "command": "boards",
+ "request": "narrow",
+ "k": 1
+}

@@ -1,0 +1,32 @@
+diff --git a/papis/commands/doctor.py b/papis/commands/doctor.py
+index b0a3c42c..cd3802e4 100644
+--- a/papis/commands/doctor.py
++++ b/papis/commands/doctor.py
+@@ -127,6 +127,7 @@ Command-line interface
+ """
+ from __future__ import annotations
+ 
++from collections import Counter
+ from typing import TYPE_CHECKING, Any
+ 
+ import click
+@@ -346,8 +347,19 @@ def cli(query: str,
+     checks = new_checks
+ 
+     errors = gather_errors(documents, checks=checks)
++    # Put documents with the most findings first. Keep each document's findings
++    # together so the output can be worked through one document at a time.
++    counts = Counter(error.path for error in errors)
++    order = {path: i for i, path in enumerate(
++        sorted(counts, key=lambda path: (-counts[path], path)))}
++    errors.sort(key=lambda error: order[error.path])
++
+     if errors:
+         logger.warning("Found %s errors.", len(errors))
++        if not _json:
++            click.echo("Documents needing attention (most findings first):")
++            for path in order:
++                click.echo(f"  {counts[path]:>3}  {path}")
+     else:
+         logger.info("No errors found!")
+ 

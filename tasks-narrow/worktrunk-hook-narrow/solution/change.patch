@@ -1,0 +1,256 @@
+diff --git a/src/commands/hook_commands.rs b/src/commands/hook_commands.rs
+index 593b7a10a..36ed8654a 100644
+--- a/src/commands/hook_commands.rs
++++ b/src/commands/hook_commands.rs
+@@ -399,7 +399,7 @@ pub fn handle_hook_show(
+     output.push('\n');
+ 
+     // Render project hooks
+-    render_project_hooks(
++    let pending = render_project_hooks(
+         &mut output,
+         &repo,
+         project_config,
+@@ -409,6 +409,12 @@ pub fn handle_hook_show(
+         ctx.as_ref(),
+     )?;
+ 
++    writeln!(
++        output,
++        "\n{pending} hook{} need{} approval",
++        if pending == 1 { "" } else { "s" },
++        if pending == 1 { "s" } else { "" }
++    )?;
+     show_help_in_pager(&output, true);
+ 
+     Ok(())
+@@ -521,7 +527,8 @@ fn render_user_hooks(
+         project_id,
+         filter,
+         ctx,
+-    )
++    )?;
++    Ok(())
+ }
+ 
+ /// Render project hooks section
+@@ -533,7 +540,7 @@ fn render_project_hooks(
+     project_id: Option<&str>,
+     filter: Option<HookType>,
+     ctx: Option<&CommandContext>,
+-) -> anyhow::Result<()> {
++) -> anyhow::Result<usize> {
+     let config_path = repo
+         .project_config_path()?
+         .context("Cannot determine project config location — no worktree found")?;
+@@ -549,7 +556,7 @@ fn render_project_hooks(
+ 
+     let Some(config) = project_config else {
+         writeln!(out, "{}", hint_message("(not found)"))?;
+-        return Ok(());
++        return Ok(0);
+     };
+ 
+     // Collect all project hooks
+@@ -582,8 +589,9 @@ fn render_hook_section(
+     project_id: Option<&str>,
+     filter: Option<HookType>,
+     ctx: Option<&CommandContext>,
+-) -> anyhow::Result<()> {
++) -> anyhow::Result<usize> {
+     let mut has_any = false;
++    let mut pending = 0;
+     for (hook_type, config) in hooks {
+         if let Some(f) = filter
+             && f != *hook_type
+@@ -591,15 +599,17 @@ fn render_hook_section(
+             continue;
+         }
+ 
+-        has_any |=
++        let (wrote_any, count) =
+             render_hook_commands(out, *hook_type, config, source, approvals, project_id, ctx)?;
++        has_any |= wrote_any;
++        pending += count;
+     }
+ 
+     if !has_any {
+         writeln!(out, "{}", hint_message("(none configured)"))?;
+     }
+ 
+-    Ok(())
++    Ok(pending)
+ }
+ 
+ /// Render commands for a single hook type, reporting whether it wrote any.
+@@ -611,14 +621,17 @@ fn render_hook_commands(
+     approvals: &Approvals,
+     project_id: Option<&str>,
+     ctx: Option<&CommandContext>,
+-) -> anyhow::Result<bool> {
++) -> anyhow::Result<(bool, usize)> {
+     let mut wrote_any = false;
++    let mut pending = 0;
+     for row in hook_command_rows(config, ctx, hook_type, source)? {
+         wrote_any = true;
+         let label = command_label(hook_type, row.name.as_deref());
+ 
+         let needs_approval = needs_approval(source, approvals, project_id, &row.template);
+ 
++        pending += usize::from(needs_approval);
++
+         // Use ❯ for needs approval, ○ for approved/user hooks
+         let (emoji, suffix) = if needs_approval {
+             (PROMPT_SYMBOL, cformat!(" <dim>(requires approval)</>"))
+@@ -631,7 +644,7 @@ fn render_hook_commands(
+         writeln!(out, "{}", format_bash_with_gutter(shown))?;
+     }
+ 
+-    Ok(wrote_any)
++    Ok((wrote_any, pending))
+ }
+ 
+ /// Whether a listed command still needs the user's approval to run.
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_approval_status.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_approval_status.snap
+index c7d2796ee..1e595a7ec 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_approval_status.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_approval_status.snap
+@@ -53,4 +53,6 @@ exit_code: 0
+ [36m❯[39m pre-merge [1mtest[22m: [2m(requires approval)[22m
+ [107m [0m [2m[0m[2m[34mcargo[0m[2m test[0m
+ 
++1 hook needs approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_empty_command_lists.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_empty_command_lists.snap
+index de916c776..9bdace0a7 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_empty_command_lists.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_empty_command_lists.snap
+@@ -53,4 +53,6 @@ exit_code: 0
+ [36mPROJECT HOOKS[39m @ _REPO_/.config/wt.toml
+ [2m↳[22m [2m(none configured)[22m
+ 
++0 hooks need approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_syntax_error.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_syntax_error.snap
+index d0e36490d..56c0c1927 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_syntax_error.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_syntax_error.snap
+@@ -57,4 +57,6 @@ exit_code: 0
+ [107m [0m [2m# Failed to expand project:broken: syntax error: unexpected end of input, expected end of variable block @ line 1[0m
+ [107m [0m [2m[0m[2m[34mecho[0m[2m [0m[2m[32m{{[0m[2m branch[0m
+ 
++1 hook needs approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_undefined_var.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_undefined_var.snap
+index b67e7ddcf..465b6f607 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_undefined_var.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_undefined_var.snap
+@@ -57,4 +57,6 @@ exit_code: 0
+ [107m [0m [2m# Failed to expand project:optional-var: undefined value @ line 1[0m
+ [107m [0m [2m[0m[2m[34mecho[0m[2m [0m[2m[32m{{[0m[2m base [0m[2m[32m}}[0m
+ 
++1 hook needs approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_valid_template.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_valid_template.snap
+index 5eceb209d..671289c3d 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_valid_template.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_expanded_valid_template.snap
+@@ -53,4 +53,6 @@ exit_code: 0
+ [36m❯[39m pre-commit [1mvalid[22m: [2m(requires approval)[22m
+ [107m [0m [2m[0m[2m[34mecho[0m[2m branch=main repo=repo[0m
+ 
++1 hook needs approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_by_type.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_by_type.snap
+index 3453c8145..4a4e28fa9 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_by_type.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_by_type.snap
+@@ -54,4 +54,6 @@ exit_code: 0
+ [36m❯[39m pre-merge [1mtest[22m: [2m(requires approval)[22m
+ [107m [0m [2m[0m[2m[34mcargo[0m[2m test[0m
+ 
++2 hooks need approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_post_merge.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_post_merge.snap
+index fdc4916e2..d7f20d8d6 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_post_merge.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_post_merge.snap
+@@ -52,4 +52,6 @@ exit_code: 0
+ [36m❯[39m post-merge [1mdeploy[22m: [2m(requires approval)[22m
+ [107m [0m [2m[0m[2m[34mscripts/deploy.sh[0m
+ 
++1 hook needs approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_post_remove.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_post_remove.snap
+index d6f59286a..9644a4476 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_post_remove.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_post_remove.snap
+@@ -52,4 +52,6 @@ exit_code: 0
+ [36m❯[39m post-remove [1mnotify[22m: [2m(requires approval)[22m
+ [107m [0m [2m[0m[2m[34mecho[0m[2m removed[0m
+ 
++1 hook needs approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_pre_remove.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_pre_remove.snap
+index 33412cca7..7c8bef124 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_pre_remove.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_filter_pre_remove.snap
+@@ -52,4 +52,6 @@ exit_code: 0
+ [36m❯[39m pre-remove [1mcleanup[22m: [2m(requires approval)[22m
+ [107m [0m [2m[0m[2m[34mecho[0m[2m cleanup[0m
+ 
++1 hook needs approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_merges_user_project_hooks.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_merges_user_project_hooks.snap
+index 82f4f6d76..932c931a3 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_merges_user_project_hooks.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_merges_user_project_hooks.snap
+@@ -53,4 +53,6 @@ exit_code: 0
+ [36mPROJECT HOOKS[39m @ _REPO_/.config/wt.toml
+ [2m↳[22m [2m(not found)[22m
+ 
++0 hooks need approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_no_hooks.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_no_hooks.snap
+index 9e899dd4e..e1f4510bd 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_no_hooks.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_no_hooks.snap
+@@ -50,4 +50,6 @@ exit_code: 0
+ [36mPROJECT HOOKS[39m @ _REPO_/.config/wt.toml
+ [2m↳[22m [2m(not found)[22m
+ 
++0 hooks need approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_project_config_no_hooks.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_project_config_no_hooks.snap
+index 4dee4a49c..da06332c4 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_project_config_no_hooks.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_project_config_no_hooks.snap
+@@ -50,4 +50,6 @@ exit_code: 0
+ [36mPROJECT HOOKS[39m @ _REPO_/.config/wt.toml
+ [2m↳[22m [2m(none configured)[22m
+ 
++0 hooks need approval
++
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__hook_show__hook_show_with_both_configs.snap b/tests/snapshots/integration__integration_tests__hook_show__hook_show_with_both_configs.snap
+index 2983119c3..588915f5e 100644
+--- a/tests/snapshots/integration__integration_tests__hook_show__hook_show_with_both_configs.snap
++++ b/tests/snapshots/integration__integration_tests__hook_show__hook_show_with_both_configs.snap
+@@ -55,4 +55,6 @@ exit_code: 0
+ [36m❯[39m pre-merge [1mtest[22m: [2m(requires approval)[22m
+ [107m [0m [2m[0m[2m[34mcargo[0m[2m test[0m
+ 
++3 hooks need approval
++
+ ----- stderr -----

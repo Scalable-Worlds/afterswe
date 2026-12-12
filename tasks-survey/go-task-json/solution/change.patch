@@ -1,0 +1,128 @@
+diff --git a/internal/editors/output.go b/internal/editors/output.go
+index eff0a0cb..c78fe756 100644
+--- a/internal/editors/output.go
++++ b/internal/editors/output.go
+@@ -1,6 +1,8 @@
+ package editors
+ 
+ import (
++	"strings"
++
+ 	"github.com/go-task/task/v3/taskfile/ast"
+ )
+ 
+@@ -13,13 +15,15 @@ type (
+ 	}
+ 	// Task describes a single task
+ 	Task struct {
+-		Name     string    `json:"name"`
+-		Task     string    `json:"task"`
+-		Desc     string    `json:"desc"`
+-		Summary  string    `json:"summary"`
+-		Aliases  []string  `json:"aliases"`
+-		UpToDate *bool     `json:"up_to_date,omitempty"`
+-		Location *Location `json:"location"`
++		Name      string    `json:"name"`
++		Task      string    `json:"task"`
++		Namespace string    `json:"namespace"`
++		LocalName string    `json:"local_name"`
++		Desc      string    `json:"desc"`
++		Summary   string    `json:"summary"`
++		Aliases   []string  `json:"aliases"`
++		UpToDate  *bool     `json:"up_to_date,omitempty"`
++		Location  *Location `json:"location"`
+ 	}
+ 	// Location describes a task's location in a taskfile
+ 	Location struct {
+@@ -34,12 +38,21 @@ func NewTask(task *ast.Task) Task {
+ 	if len(task.Aliases) > 0 {
+ 		aliases = task.Aliases
+ 	}
++	// Split the full task name (e.g. "sub:deep:test") into its namespace
++	// ("sub:deep") and its local name ("test"), so consumers don't have to
++	// parse the colon-separated string themselves.
++	namespace, localName := "", task.Task
++	if i := strings.LastIndex(task.Task, ast.NamespaceSeparator); i >= 0 {
++		namespace, localName = task.Task[:i], task.Task[i+len(ast.NamespaceSeparator):]
++	}
+ 	return Task{
+-		Name:    task.Name(),
+-		Task:    task.Task,
+-		Desc:    task.Desc,
+-		Summary: task.Summary,
+-		Aliases: aliases,
++		Name:      task.Name(),
++		Task:      task.Task,
++		Namespace: namespace,
++		LocalName: localName,
++		Desc:      task.Desc,
++		Summary:   task.Summary,
++		Aliases:   aliases,
+ 		Location: &Location{
+ 			Line:     task.Location.Line,
+ 			Column:   task.Location.Column,
+diff --git a/testdata/json_list_format/testdata/TestJsonListFormat.golden b/testdata/json_list_format/testdata/TestJsonListFormat.golden
+index 5a17b3ed..a0ceae03 100644
+--- a/testdata/json_list_format/testdata/TestJsonListFormat.golden
++++ b/testdata/json_list_format/testdata/TestJsonListFormat.golden
+@@ -3,6 +3,8 @@
+     {
+       "name": "foobar",
+       "task": "foo",
++      "namespace": "",
++      "local_name": "foo",
+       "desc": "task description",
+       "summary": "",
+       "aliases": [],
+diff --git a/website/src/latest/docs/reference/cli.md b/website/src/latest/docs/reference/cli.md
+index 16595296..308c625f 100644
+--- a/website/src/latest/docs/reference/cli.md
++++ b/website/src/latest/docs/reference/cli.md
+@@ -500,6 +500,8 @@ When using `--json` with `--list` or `--list-all`:
+     {
+       "name": "build",
+       "task": "build",
++      "namespace": "",
++      "local_name": "build",
+       "desc": "Build the application",
+       "summary": "Compiles the source code and generates binaries",
+       "up_to_date": false,
+@@ -513,3 +515,12 @@ When using `--json` with `--list` or `--list-all`:
+   "location": "/path/to/Taskfile.yml"
+ }
+ ```
++
++Each task includes:
++
++- `name` - the task's label if set, otherwise its full name.
++- `task` - the full task name, including any namespace (e.g. `sub:test`).
++- `namespace` - the namespace the task was included under (e.g. `sub`, or `""` for tasks in the root Taskfile).
++- `local_name` - the task name without its namespace (e.g. `test`).
++- `aliases` - always an array, empty when the task has no aliases.
++- `up_to_date` - only present unless `--no-status` is given.
+diff --git a/website/src/next/docs/reference/cli.md b/website/src/next/docs/reference/cli.md
+index 16595296..308c625f 100644
+--- a/website/src/next/docs/reference/cli.md
++++ b/website/src/next/docs/reference/cli.md
+@@ -500,6 +500,8 @@ When using `--json` with `--list` or `--list-all`:
+     {
+       "name": "build",
+       "task": "build",
++      "namespace": "",
++      "local_name": "build",
+       "desc": "Build the application",
+       "summary": "Compiles the source code and generates binaries",
+       "up_to_date": false,
+@@ -513,3 +515,12 @@ When using `--json` with `--list` or `--list-all`:
+   "location": "/path/to/Taskfile.yml"
+ }
+ ```
++
++Each task includes:
++
++- `name` - the task's label if set, otherwise its full name.
++- `task` - the full task name, including any namespace (e.g. `sub:test`).
++- `namespace` - the namespace the task was included under (e.g. `sub`, or `""` for tasks in the root Taskfile).
++- `local_name` - the task name without its namespace (e.g. `test`).
++- `aliases` - always an array, empty when the task has no aliases.
++- `up_to_date` - only present unless `--no-status` is given.

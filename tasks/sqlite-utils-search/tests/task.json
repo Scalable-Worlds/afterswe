@@ -1,0 +1,7 @@
+{
+ "task": "sqlite-utils-search",
+ "project": "sqlite-utils",
+ "command": "search",
+ "request": "open",
+ "k": 1
+}

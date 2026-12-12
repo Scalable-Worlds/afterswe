@@ -1,0 +1,30 @@
+diff --git a/README.md b/README.md
+index a52b031..0661dc8 100644
+--- a/README.md
++++ b/README.md
+@@ -373,8 +373,10 @@ The `-f` flag will pick authors based on number of files edited. The `-m` flag
+ will pick an author based on last modification time while the `-c` flag picks
+ the author who first edited a file.
+ 
+-You can limit the depth of the tree printed by using the `-d` flag. The depth
+-is measured from the current working directory.
++By default, the tree is limited to two levels so the output gives a compact
++overview of ownership across the repository. Use `-d` to choose a different
++depth; the depth is measured from the current working directory. Pass `-d 0`
++to print the full tree.
+ 
+ The `-a` flag has already been mentioned.
+ 
+diff --git a/main.go b/main.go
+index 4effd5e..0c2311e 100644
+--- a/main.go
++++ b/main.go
+@@ -223,7 +223,7 @@ func treeCmd() command {
+ 		false,
+ 		"Rank authors by last commit time",
+ 	)
+-	depth := flagSet.Int("d", 0, "Limit on tree depth")
++	depth := flagSet.Int("d", 2, "Limit on tree depth (0 for no limit)")
+ 
+ 	filterFlags := addFilterFlags(flagSet)
+ 

@@ -1,0 +1,116 @@
+diff --git a/dotbins/readme.py b/dotbins/readme.py
+index 507c0c9..add9022 100644
+--- a/dotbins/readme.py
++++ b/dotbins/readme.py
+@@ -94,6 +94,9 @@ def _gather_tool_data(config: Config) -> _ToolData:
+                 tool_data[tool_name]["platforms"][platform] = {}
+ 
+             for arch in architectures:
++                # Keep configured targets even when the manifest has no installation
++                # for them, so the generated README can show what is still missing.
++                tool_data[tool_name]["platforms"][platform][arch] = None
+                 tool_info = config.manifest.get_tool_info(tool_name, platform, arch)
+                 if tool_info:
+                     tag = tool_info.get("tag", "Unknown")
+@@ -153,24 +156,22 @@ def _generate_tool_table(tool_data: dict[str, dict[str, Any]]) -> list[str]:
+     content = [
+         "## 🔍 Installed Tools",
+         "",
+-        "| Tool | Repository | Version | Updated | Platforms & Architectures |",
+-        "| :--- | :--------- | :------ | :------ | :------------------------ |",
++        "Each target shows its installed version, or **missing** when no binary is recorded.",
++        "",
++        "| Tool | Repository | Version | Updated | Platform targets |",
++        "| :--- | :--------- | :------ | :------ | :--------------- |",
+     ]
+ 
+     for tool_name, data in tool_data.items():
+         repo = data["repo"]
+         repo_url = data["repo_url"]
+ 
+-        architectures_by_platform: dict[str, str] = {}
+-        for platform, archs in data["platforms"].items():
+-            arch_info: list[str] = list(archs)
+-            if arch_info:
+-                architectures_by_platform[platform] = ", ".join(arch_info)
+-
+         tag = "Not installed"
+         updated_at = "N/A"
+         for archs in data["platforms"].values():
+             for info in archs.values():
++                if info is None:
++                    continue
+                 tag = info["tag"]
+                 updated_at = info["updated_at"]
+                 break
+@@ -178,16 +179,20 @@ def _generate_tool_table(tool_data: dict[str, dict[str, Any]]) -> list[str]:
+                 break
+ 
+         platform_arch_list: list[str] = []
+-        for platform, archs_str in architectures_by_platform.items():
+-            platform_arch_list.append(f"{platform} ({archs_str})")
++        for platform, archs in data["platforms"].items():
++            targets = [
++                f"{arch}: {info['tag']}" if info is not None else f"{arch}: **missing**"
++                for arch, info in archs.items()
++            ]
++            if targets:
++                platform_arch_list.append(f"{platform} ({', '.join(targets)})")
+ 
+         platforms_str = " • ".join(platform_arch_list)
+ 
+-        if platforms_str:
+-            version = tag_to_version(tag)
+-            content.append(
+-                f"| [{tool_name}]({repo_url}) | {repo} | {version} | {updated_at} | {platforms_str} |",
+-            )
++        version = tag_to_version(tag) if tag != "Not installed" else tag
++        content.append(
++            f"| [{tool_name}]({repo_url}) | {repo} | {version} | {updated_at} | {platforms_str or 'No targets configured'} |",
++        )
+ 
+     return content
+ 
+diff --git a/tests/test_readme_generation.py b/tests/test_readme_generation.py
+index 1f5fa25..56025fb 100644
+--- a/tests/test_readme_generation.py
++++ b/tests/test_readme_generation.py
+@@ -109,8 +109,8 @@ def test_generate_readme_content(mock_current_platform: MagicMock, mock_config:
+     assert "/home/user" not in content
+ 
+     # Check platform information
+-    assert "linux (amd64, arm64)" in content
+-    assert "macos (arm64)" in content
++    assert "linux (amd64: 1.0.0, arm64: 1.0.0)" in content
++    assert "macos (arm64: 1.0.0)" in content
+ 
+     # Verify date format
+     # Should format 2023-01-01 to something like Jan 01, 2023
+@@ -163,8 +163,10 @@ def test_readme_with_missing_tools(mock_current_platform: MagicMock, mock_config
+     # Verify tool1 is in the content
+     assert "[tool1]" in content
+ 
+-    # tool2 should still be in the tools list but might not appear in the table
+-    # as it has no installation info
++    # Missing targets remain visible, including tools with no installations.
++    assert "[tool2]" in content
++    assert "linux (amd64: **missing**, arm64: **missing**)" in content
++    assert "macos (arm64: **missing**)" in content
+ 
+ 
+ @patch("dotbins.readme.current_platform")
+@@ -199,11 +201,9 @@ def test_readme_table_formatting(mock_current_platform: MagicMock, mock_config:
+     content = generate_readme_content(mock_config)
+ 
+     # Check table headers
+-    assert "| Tool | Repository | Version | Updated | Platforms & Architectures |" in content
+-    assert "| :--- | :--------- | :------ | :------ | :------------------------ |" in content
+-
+-    # Verify bullet separator is used between platforms
+-    assert " • " in content
++    assert "| Tool | Repository | Version | Updated | Platform targets |" in content
++    assert "| :--- | :--------- | :------ | :------ | :--------------- |" in content
++    assert "linux (amd64: 1.0.0, arm64: 1.0.0)" in content
+ 
+ 
+ def test_write_readme_file_handles_exception(

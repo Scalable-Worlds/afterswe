@@ -1,0 +1,7 @@
+{
+ "task": "changesets-pre-narrow",
+ "project": "changesets",
+ "command": "pre",
+ "request": "narrow",
+ "k": 1
+}

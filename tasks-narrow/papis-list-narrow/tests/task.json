@@ -1,0 +1,7 @@
+{
+ "task": "papis-list-narrow",
+ "project": "papis",
+ "command": "list",
+ "request": "narrow",
+ "k": 1
+}

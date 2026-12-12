@@ -1,0 +1,115 @@
+diff --git a/assets/chezmoi.io/docs/reference/commands/status.md b/assets/chezmoi.io/docs/reference/commands/status.md
+index c0611e94..f14ea616 100644
+--- a/assets/chezmoi.io/docs/reference/commands/status.md
++++ b/assets/chezmoi.io/docs/reference/commands/status.md
+@@ -22,6 +22,11 @@ running [`chezmoi apply`][apply-command] will have.
+ 
+ --8<-- "common-flags/exclude.md"
+ 
++### `-f`, `--format` `json`|`yaml`
++
++Print the status in the given format instead of text. Each entry has a `path`
++and the first (`x`) and second (`y`) status columns.
++
+ ### `-i`, `--include` *types*
+ 
+ --8<-- "common-flags/include.md"
+@@ -46,6 +51,7 @@ running [`chezmoi apply`][apply-command] will have.
+ 
+ ```sh
+ chezmoi status
++chezmoi status --format=json
+ ```
+ 
+ [git-status]: https://git-scm.com/docs/git-status
+diff --git a/internal/cmd/config.go b/internal/cmd/config.go
+index 5cdf1294..47ac4d2f 100644
+--- a/internal/cmd/config.go
++++ b/internal/cmd/config.go
+@@ -3327,6 +3327,7 @@ func newConfigFile(bds *xdg.BaseDirectorySpecification) ConfigFile {
+ 		Status: statusCmdConfig{
+ 			Exclude:   chezmoi.NewEntryTypeSet(chezmoi.EntryTypesNone),
+ 			PathStyle: newChoiceFlag(pathStyleRelative, targetPathStyleValues),
++			format:    newChoiceFlag("", writeDataFormatValues),
+ 			include:   chezmoi.NewEntryTypeSet(chezmoi.EntryTypesAll),
+ 			recursive: true,
+ 		},
+diff --git a/internal/cmd/helps.gen.go b/internal/cmd/helps.gen.go
+index 2ee7129d..83ccdd52 100644
+--- a/internal/cmd/helps.gen.go
++++ b/internal/cmd/helps.gen.go
+@@ -788,9 +788,11 @@ var helps = map[string]*help{
+ 			"   M            | Modified    | Entry was modified | Entry will be modified\n" +
+ 			"   R            | Run         | Not applicable     | Script will be run",
+ 		example: "" +
+-			"  chezmoi status",
++			"  chezmoi status\n" +
++			"  chezmoi status --format=json",
+ 		longFlags: chezmoiset.New(
+ 			"exclude",
++			"format",
+ 			"include",
+ 			"init",
+ 			"parent-dirs",
+@@ -799,6 +801,7 @@ var helps = map[string]*help{
+ 		),
+ 		shortFlags: chezmoiset.New(
+ 			"P",
++			"f",
+ 			"i",
+ 			"p",
+ 			"r",
+diff --git a/internal/cmd/statuscmd.go b/internal/cmd/statuscmd.go
+index d5f3321b..efd669f7 100644
+--- a/internal/cmd/statuscmd.go
++++ b/internal/cmd/statuscmd.go
+@@ -15,6 +15,7 @@ import (
+ type statusCmdConfig struct {
+ 	Exclude    *chezmoi.EntryTypeSet `json:"exclude"   mapstructure:"exclude"   yaml:"exclude"`
+ 	PathStyle  *choiceFlag           `json:"pathStyle" mapstructure:"pathStyle" yaml:"pathStyle"`
++	format     *choiceFlag
+ 	include    *chezmoi.EntryTypeSet
+ 	init       bool
+ 	parentDirs bool
+@@ -38,6 +39,7 @@ func (c *Config) newStatusCmd() *cobra.Command {
+ 	}
+ 
+ 	statusCmd.Flags().VarP(c.Status.Exclude, "exclude", "x", "Exclude entry types")
++	statusCmd.Flags().VarP(c.Status.format, "format", "f", "Output format (default: text)")
+ 	statusCmd.Flags().VarP(c.Status.PathStyle, "path-style", "p", "Path style")
+ 	must(statusCmd.RegisterFlagCompletionFunc("path-style", c.Status.PathStyle.FlagCompletionFunc()))
+ 	statusCmd.Flags().VarP(c.Status.include, "include", "i", "Include entry types")
+@@ -50,6 +52,12 @@ func (c *Config) newStatusCmd() *cobra.Command {
+ }
+ 
+ func (c *Config) runStatusCmd(cmd *cobra.Command, args []string) error {
++	type statusEntry struct {
++		Path string `json:"path" yaml:"path"`
++		X    string `json:"x"    yaml:"x"`
++		Y    string `json:"y"    yaml:"y"`
++	}
++	var entries []statusEntry
+ 	builder := strings.Builder{}
+ 	preApplyFunc := func(targetRelPath chezmoi.RelPath, targetEntryState, lastWrittenEntryState, actualEntryState *chezmoi.EntryState) error {
+ 		c.logger.Info("statusPreApplyFunc",
+@@ -82,6 +90,7 @@ func (c *Config) runStatusCmd(cmd *cobra.Command, args []string) error {
+ 				return fmt.Errorf("%s: invalid path style", pathStyle)
+ 			}
+ 
++			entries = append(entries, statusEntry{Path: path, X: string(x), Y: string(y)})
+ 			fmt.Fprintf(&builder, "%c%c %s\n", x, y, path)
+ 		}
+ 		return fs.SkipDir
+@@ -97,6 +106,12 @@ func (c *Config) runStatusCmd(cmd *cobra.Command, args []string) error {
+ 	}); err != nil {
+ 		return err
+ 	}
++	if format := c.Status.format.String(); format != "" {
++		if entries == nil {
++			entries = []statusEntry{}
++		}
++		return c.marshal(format, entries)
++	}
+ 	return c.writeOutputString(builder.String(), 0o666)
+ }
+ 

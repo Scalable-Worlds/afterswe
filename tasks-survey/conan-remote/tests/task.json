@@ -1,0 +1,7 @@
+{
+ "task": "conan-remote",
+ "project": "conan",
+ "command": "remote",
+ "request": "open",
+ "k": 1
+}

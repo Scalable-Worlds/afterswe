@@ -1,0 +1,7 @@
+{
+ "task": "spec-kit-check",
+ "project": "spec-kit",
+ "command": "check",
+ "request": "open",
+ "k": 1
+}

@@ -1,0 +1,7 @@
+{
+ "task": "notebooklm-py-history",
+ "project": "notebooklm-py",
+ "command": "history",
+ "request": "open",
+ "k": 1
+}

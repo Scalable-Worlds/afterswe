@@ -1,0 +1,7 @@
+{
+ "task": "worktrunk-hook-narrow",
+ "project": "worktrunk",
+ "command": "hook",
+ "request": "narrow",
+ "k": 1
+}

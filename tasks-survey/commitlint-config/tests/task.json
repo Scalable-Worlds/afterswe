@@ -1,0 +1,7 @@
+{
+ "task": "commitlint-config",
+ "project": "commitlint",
+ "command": "config",
+ "request": "open",
+ "k": 1
+}

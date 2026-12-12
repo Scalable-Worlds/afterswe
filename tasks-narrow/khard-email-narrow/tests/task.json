@@ -1,0 +1,7 @@
+{
+ "task": "khard-email-narrow",
+ "project": "khard",
+ "command": "email",
+ "request": "narrow",
+ "k": 1
+}

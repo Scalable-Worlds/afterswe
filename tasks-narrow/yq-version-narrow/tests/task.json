@@ -1,0 +1,7 @@
+{
+ "task": "yq-version-narrow",
+ "project": "yq",
+ "command": "version",
+ "request": "narrow",
+ "k": 1
+}

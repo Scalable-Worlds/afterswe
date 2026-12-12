@@ -1,0 +1,7 @@
+{
+ "task": "prek-run",
+ "project": "prek",
+ "command": "run",
+ "request": "open",
+ "k": 1
+}

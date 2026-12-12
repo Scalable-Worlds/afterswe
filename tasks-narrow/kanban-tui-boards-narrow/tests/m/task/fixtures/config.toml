@@ -1,0 +1,28 @@
+[board]
+theme = "dracula"
+columns_in_view = 3
+auto_refresh_interval = 0
+
+[task]
+default_color = "#004578"
+always_expanded = false
+metadata_always_expanded = true
+movement_mode = "adjacent"
+append_mode = "top"
+
+[backend]
+mode = "sqlite"
+
+[backend.sqlite_settings]
+database_path = "@DB@"
+active_board_id = 1
+
+[backend.jira_settings]
+base_url = ""
+auth_file_path = "@HOME@/.config/kanban_tui/auth/authentication.toml"
+jqls = []
+active_jql = 1
+
+[backend.claude_settings]
+tasks_base_path = "~/.claude/tasks"
+active_session_id = ""

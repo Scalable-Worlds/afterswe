@@ -1,0 +1,53 @@
+diff --git a/README.md b/README.md
+index a52b031..85d3e02 100644
+--- a/README.md
++++ b/README.md
+@@ -427,10 +427,11 @@ activity showing the history of contributions to the repository.
+ (Git was only released in 2005, so clearly there has been some version control
+ metadata imported from another tool!)
+ 
+-The timeline shows the author who made the most commits in each year. The bar
+-in the bar chart shows their contributions as a proportion of the total
+-contributions made in that year. (The `#` symbol shows the proportion
+-of total commits by the "winning" author for that year.)
++The timeline shows the author who made the most commits in each year. A `>`
++marks the first period led by a different author, making changes in the leading
++contributor easier to spot. The bar shows their contributions as a proportion
++of the total contributions made in that period. (The `#` symbol shows the
++proportion of total commits by the "winning" author for that period.)
+ 
+ Like with the other subcommands, you can filter the commits examined to just
+ those editing files under a given path:
+diff --git a/internal/subcommands/hist.go b/internal/subcommands/hist.go
+index 721ecc9..1a6a018 100644
+--- a/internal/subcommands/hist.go
++++ b/internal/subcommands/hist.go
+@@ -174,20 +174,26 @@ func drawPlot(
+ 		totalBar := strings.Repeat("-", clampedTotal-clampedValue)
+ 
+ 		if value > 0 {
++			authorChanged := bucket.Tally.AuthorName != lastAuthor
+ 			tallyPart := fmtHistTally(
+ 				bucket.Tally,
+ 				mode,
+ 				showEmail,
+-				bucket.Tally.AuthorName == lastAuthor,
++				!authorChanged,
+ 			)
++			marker := "  "
++			if authorChanged {
++				marker = "> "
++			}
+ 			fmt.Printf(
+-				"%s ┤ %s%s%-*s%s  %s\n",
++				"%s ┤ %s%s%-*s%s %s%s\n",
+ 				bucket.Name,
+ 				valueBar,
+ 				pretty.Dim(),
+ 				barWidth-clampedValue,
+ 				totalBar,
+ 				pretty.Reset(),
++				marker,
+ 				tallyPart,
+ 			)
+ 

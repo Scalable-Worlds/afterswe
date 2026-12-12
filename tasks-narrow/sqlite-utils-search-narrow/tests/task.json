@@ -1,0 +1,7 @@
+{
+ "task": "sqlite-utils-search-narrow",
+ "project": "sqlite-utils",
+ "command": "search",
+ "request": "narrow",
+ "k": 1
+}

@@ -1,0 +1,25 @@
+diff --git a/todoman/cli.py b/todoman/cli.py
+index 5d7a44f..d60ec7c 100644
+--- a/todoman/cli.py
++++ b/todoman/cli.py
+@@ -671,10 +671,17 @@ def move(ctx: AppContext, list: TodoList, ids: list[int]) -> None:
+ def lists(ctx: AppContext) -> None:
+     """Returns all the lists"""
+ 
+-    lists = [str(lst) for lst in ctx.db.lists()]
+     porcelain = ctx.formatter_class == formatters.PorcelainFormatter
+-    text = json.dumps(lists) if porcelain else "\n".join(lists)
+-    click.echo(text)
++    if porcelain:
++        lists = [str(lst) for lst in ctx.db.lists()]
++        click.echo(json.dumps(lists))
++        return
++
++    lines = []
++    for lst in ctx.db.lists():
++        open_count = len(list(ctx.db.todos(lists=[lst])))
++        lines.append(f"{lst} ({open_count})")
++    click.echo("\n".join(lines))
+ 
+ 
+ @cli.command(name="list")

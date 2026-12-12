@@ -1,0 +1,43 @@
+diff --git a/internal/subcommands/hist.go b/internal/subcommands/hist.go
+index 721ecc9..726ba12 100644
+--- a/internal/subcommands/hist.go
++++ b/internal/subcommands/hist.go
+@@ -181,7 +181,7 @@ func drawPlot(
+ 				bucket.Tally.AuthorName == lastAuthor,
+ 			)
+ 			fmt.Printf(
+-				"%s ┤ %s%s%-*s%s  %s\n",
++				"%s ┤ %s%s%-*s%s  %s  (%d authors)\n",
+ 				bucket.Name,
+ 				valueBar,
+ 				pretty.Dim(),
+@@ -189,11 +189,12 @@ func drawPlot(
+ 				totalBar,
+ 				pretty.Reset(),
+ 				tallyPart,
++				bucket.AuthorCount(),
+ 			)
+ 
+ 			lastAuthor = bucket.Tally.AuthorName
+ 		} else {
+-			fmt.Printf("%s ┤ \n", bucket.Name)
++			fmt.Printf("%s ┤  (0 authors)\n", bucket.Name)
+ 		}
+ 	}
+ }
+diff --git a/internal/tally/bucket.go b/internal/tally/bucket.go
+index 72416e4..1018e10 100644
+--- a/internal/tally/bucket.go
++++ b/internal/tally/bucket.go
+@@ -53,6 +53,11 @@ func (b TimeBucket) TotalValue(mode TallyMode) int {
+ 	}
+ }
+ 
++// AuthorCount returns the number of distinct authors represented in the bucket.
++func (b TimeBucket) AuthorCount() int {
++	return len(b.tallies)
++}
++
+ func (a TimeBucket) Combine(b TimeBucket) TimeBucket {
+ 	if a.Name != b.Name {
+ 		panic("cannot combine buckets whose names do not match")

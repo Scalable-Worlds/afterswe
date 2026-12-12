@@ -1,0 +1,66 @@
+diff --git a/conan/cli/commands/profile.py b/conan/cli/commands/profile.py
+index c188d9c00..88cc30f73 100644
+--- a/conan/cli/commands/profile.py
++++ b/conan/cli/commands/profile.py
+@@ -19,8 +19,17 @@ def print_profiles(profiles):
+ 
+ def profiles_list_cli_output(profiles):
+     cli_out_write("Profiles found in the cache:")
+-    for p in profiles:
+-        cli_out_write(p)
++    if isinstance(profiles, dict):
++        width = max((len(p) for p in profiles), default=0)
++        for name, info in profiles.items():
++            if "error" in info:
++                summary = "(could not be loaded: {})".format(info["error"])
++            else:
++                summary = " ".join(f"{k}={v}" for k, v in info["settings"].items())
++            cli_out_write(f"{name.ljust(width)}  {summary}".rstrip())
++    else:
++        for p in profiles:
++            cli_out_write(p)
+ 
+ 
+ def json_profiles(profiles):
+@@ -91,8 +100,23 @@ def profile_list(conan_api, parser, subparser, *args):
+     """
+     List all profiles in the cache.
+     """
++    subparser.add_argument("-d", "--details", action="store_true",
++                           help="Show the main settings (os, arch, compiler, build_type...) "
++                                "of every profile")
++    args = parser.parse_args(*args)
+     result = conan_api.profiles.list()
+-    return result
++    if not args.details:
++        return result
++    keys = ("os", "arch", "compiler", "compiler.version", "compiler.cppstd",
++            "compiler.libcxx", "build_type")
++    details = {}
++    for name in result:
++        try:
++            settings = conan_api.profiles.get_profile([name]).settings
++            details[name] = {"settings": {k: settings[k] for k in keys if k in settings}}
++        except Exception as e:
++            details[name] = {"error": str(e).splitlines()[0] if str(e) else type(e).__name__}
++    return details
+ 
+ 
+ @conan_command(group="Consumer")
+diff --git a/test/integration/command/test_profile.py b/test/integration/command/test_profile.py
+index 16fad0bae..5f9d9bec3 100644
+--- a/test/integration/command/test_profile.py
++++ b/test/integration/command/test_profile.py
+@@ -149,3 +149,12 @@ def test_profile_show_json():
+     # Check that tool_requires are properly serialized in json format
+     # https://github.com/conan-io/conan/issues/15183
+     assert profile["build"]["tool_requires"] == {'mytool/*': ["mytool/1.0"]}
++
++
++def test_profile_list_details():
++    c = TestClient()
++    c.save_home({"profiles/gcc12": "[settings]\nos=Linux\ncompiler=gcc\ncompiler.version=12\n",
++                 "profiles/win": "[settings]\nos=Windows\n"})
++    c.run("profile list --details")
++    assert "gcc12    os=Linux compiler=gcc compiler.version=12" in c.out
++    assert "win      os=Windows" in c.out

@@ -1,0 +1,70 @@
+diff --git a/cmd/bd/show.go b/cmd/bd/show.go
+index cfc0e3b35..e5a68b1c3 100644
+--- a/cmd/bd/show.go
++++ b/cmd/bd/show.go
+@@ -232,6 +232,7 @@ var showCmd = &cobra.Command{
+ 
+ 			// Show dependencies - grouped by dependency type for clarity
+ 			depsWithMeta, _ := issueStore.GetDependenciesWithMetadata(ctx, issue.ID) // Best effort: show issue even if deps unavailable
++			printBlockingSummary(depsWithMeta)
+ 			for _, sec := range groupDepSections(depsWithMeta, true, relatedSeen) {
+ 				printDepSection(sec)
+ 			}
+diff --git a/cmd/bd/show_display.go b/cmd/bd/show_display.go
+index a3e065604..56d536d26 100644
+--- a/cmd/bd/show_display.go
++++ b/cmd/bd/show_display.go
+@@ -124,6 +124,7 @@ func displayShowIssueReturn(ctx context.Context, issueID string) *types.Issue {
+ 	// Dependencies (what this issue depends on)
+ 	relatedSeen := make(map[string]*types.IssueWithDependencyMetadata)
+ 	depsWithMeta, _ := issueStore.GetDependenciesWithMetadata(ctx, issue.ID)
++	printBlockingSummary(depsWithMeta)
+ 	for _, sec := range groupDepSections(depsWithMeta, true, relatedSeen) {
+ 		printDepSection(sec)
+ 	}
+diff --git a/cmd/bd/show_format.go b/cmd/bd/show_format.go
+index 408f2dae2..2f33f18a8 100644
+--- a/cmd/bd/show_format.go
++++ b/cmd/bd/show_format.go
+@@ -250,6 +250,29 @@ func formatDependencyLine(prefix string, dep *types.IssueWithDependencyMetadata)
+ 	return fmt.Sprintf("  %s %s %s: %s%s %s", prefix, statusIcon, idStr, typeStr, dep.Title, priorityTag)
+ }
+ 
++// printBlockingSummary puts the actionable dependency state near the top of
++// `bd show`. The full relationship sections remain below for context.
++func printBlockingSummary(deps []*types.IssueWithDependencyMetadata) {
++	var blockers []*types.IssueWithDependencyMetadata
++	for _, dep := range deps {
++		if dep == nil || dep.Status == types.StatusClosed {
++			continue
++		}
++		switch dep.DependencyType {
++		case types.DepBlocks, types.DepConditionalBlocks, types.DepWaitsFor:
++			blockers = append(blockers, dep)
++		}
++	}
++	if len(blockers) == 0 {
++		fmt.Printf("\n%s %s\n", ui.RenderBold("BLOCKERS:"), ui.PassStyle.Render("none"))
++		return
++	}
++	fmt.Printf("\n%s %s\n", ui.RenderBold("BLOCKED BY:"), ui.StatusBlockedStyle.Render(fmt.Sprintf("%d open issue(s)", len(blockers))))
++	for _, dep := range blockers {
++		fmt.Printf("  %s\n", formatDependencyLine("→", dep))
++	}
++}
++
+ // printDepSection prints one dependency section: bold heading, then a line per
+ // edge marked with the section's direction glyph.
+ func printDepSection(sec depSection) {
+diff --git a/cmd/bd/show_proxied_server.go b/cmd/bd/show_proxied_server.go
+index 26a9d3826..56501e5eb 100644
+--- a/cmd/bd/show_proxied_server.go
++++ b/cmd/bd/show_proxied_server.go
+@@ -527,6 +527,7 @@ func proxiedRenderIssue(ctx context.Context, uw uow.UnitOfWork, issue *types.Iss
+ 	relatedSeen := make(map[string]*types.IssueWithDependencyMetadata)
+ 
+ 	depsWithMeta, _ := proxiedListDeps(ctx, uw, issue.ID, isWisp, domain.DepListFilter{Direction: domain.DepDirectionOut})
++	printBlockingSummary(depsWithMeta)
+ 	for _, sec := range groupDepSections(depsWithMeta, true, relatedSeen) {
+ 		printDepSection(sec)
+ 	}

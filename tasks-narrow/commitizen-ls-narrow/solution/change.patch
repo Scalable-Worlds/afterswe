@@ -1,0 +1,85 @@
+diff --git a/commitizen/commands/list_cz.py b/commitizen/commands/list_cz.py
+index 412266f..5dd15af 100644
+--- a/commitizen/commands/list_cz.py
++++ b/commitizen/commands/list_cz.py
+@@ -4,10 +4,37 @@ from commitizen.cz import registry
+ 
+ 
+ class ListCz:
+-    """List currently installed rules."""
++    """List installed rules and mark the active one.
++
++    The active rule is the value of the `name` setting. It is printed with a
++    leading `*`. Other rules get two spaces so the names stay aligned.
++
++    Example:
++        ```python
++        cmd = ListCz(config)
++        cmd()  # prints "* cz_conventional_commits" and "  cz_jira" lines
++        ```
++
++    Attributes:
++        config: Loaded configuration. Its `name` setting selects the active rule.
++    """
+ 
+     def __init__(self, config: BaseConfig, *args: object) -> None:
+         self.config: BaseConfig = config
+ 
+     def __call__(self) -> None:
+-        out.write("\n".join(registry.keys()))
++        """Print each installed rule on its own line.
++
++        The rule named by the `name` setting gets a `*` prefix. This shows
++        which rule `cz commit` and `cz bump` use. Rules that are not active
++        get two spaces instead, so the output columns stay aligned.
++
++        Notes:
++            The marker changes the output format. Scripts that read the raw
++            list must strip the two-character prefix.
++        """
++        active: str = self.config.settings["name"]
++        lines = [
++            f"* {name}" if name == active else f"  {name}" for name in registry.keys()
++        ]
++        out.write("\n".join(lines))
+diff --git a/docs/commands/ls.md b/docs/commands/ls.md
+index f255ca5..5b727be 100644
+--- a/docs/commands/ls.md
++++ b/docs/commands/ls.md
+@@ -1,3 +1,14 @@
+ ## Usage
+ 
+ ![cz ls --help](../images/cli_help/cz_ls___help.svg)
++
++`cz ls` prints each installed rule on its own line. The rule set by the `name` config key (or `-n`) has a leading `*`. Other rules are indented by two spaces.
++
++```console
++$ cz ls
++* cz_conventional_commits
++  cz_customize
++  cz_jira
++```
++
++Scripts that parse this output must strip the two-character prefix.
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+index f6e1c17..eb0f909 100644
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -97,6 +97,17 @@ def test_ls(util: UtilFixture, capsys):
+     assert isinstance(out, str)
+ 
+ 
++def test_ls_marks_active_rule(util: UtilFixture, capsys):
++    """The rule set by `-n` gets a `*`; the others are indented."""
++    util.run_cli("-n", "cz_jira", "ls")
++    out, _ = capsys.readouterr()
++
++    lines = out.splitlines()
++    assert "* cz_jira" in lines
++    assert "  cz_conventional_commits" in lines
++    assert "* cz_conventional_commits" not in lines
++
++
+ def test_arg_debug(util: UtilFixture):
+     util.run_cli("--debug", "info")
+     excepthook = sys.excepthook

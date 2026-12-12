@@ -1,0 +1,7 @@
+{
+ "task": "backlog-md-search-narrow",
+ "project": "backlog-md",
+ "command": "search",
+ "request": "narrow",
+ "k": 1
+}

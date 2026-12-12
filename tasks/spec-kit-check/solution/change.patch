@@ -1,0 +1,121 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 741ce5d..dfcadf9 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,12 @@ Recent changes to the Specify CLI and templates are documented here.
+ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+ 
++## [0.1.7] - 2026-12-08
++
++### Changed
++
++- **`specify check` output**: Replaced the long per-tool tree with a compact summary that surfaces what needs fixing first (missing git, no AI assistant CLI, with install URLs), then lists installed and not-installed tools. Exits with status 1 when git is missing.
++
+ ## [0.1.6] - 2026-02-23
+ 
+ ### Fixed
+diff --git a/pyproject.toml b/pyproject.toml
+index 5f6a2eb..ff327ea 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -1,6 +1,6 @@
+ [project]
+ name = "specify-cli"
+-version = "0.1.6"
++version = "0.1.7"
+ description = "Specify CLI, part of GitHub Spec Kit. A tool to bootstrap your projects for Spec-Driven Development (SDD)."
+ requires-python = ">=3.11"
+ dependencies = [
+diff --git a/src/specify_cli/__init__.py b/src/specify_cli/__init__.py
+index 5651ac7..3a6f7dd 100644
+--- a/src/specify_cli/__init__.py
++++ b/src/specify_cli/__init__.py
+@@ -1589,47 +1589,57 @@ def init(
+ 
+ @app.command()
+ def check():
+-    """Check that all required tools are installed."""
++    """Check which tools are installed and what (if anything) needs fixing."""
+     show_banner()
+-    console.print("[bold]Checking for installed tools...[/bold]\n")
+ 
+-    tracker = StepTracker("Check Available Tools")
++    git_ok = check_tool("git")
+ 
+-    tracker.add("git", "Git version control")
+-    git_ok = check_tool("git", tracker=tracker)
+-
+-    agent_results = {}
++    found, missing, ide_based = [], [], []
+     for agent_key, agent_config in AGENT_CONFIG.items():
+         if agent_key == "generic":
+             continue  # Generic is not a real agent to check
+-        agent_name = agent_config["name"]
+-        requires_cli = agent_config["requires_cli"]
+-
+-        tracker.add(agent_key, agent_name)
+-
+-        if requires_cli:
+-            agent_results[agent_key] = check_tool(agent_key, tracker=tracker)
++        if agent_config["requires_cli"]:
++            if check_tool(agent_key):
++                found.append(agent_config["name"])
++            else:
++                missing.append((agent_key, agent_config))
+         else:
+-            # IDE-based agent - skip CLI check and mark as optional
+-            tracker.skip(agent_key, "IDE-based, no CLI check")
+-            agent_results[agent_key] = False  # Don't count IDE agents as "found"
+-
+-    # Check VS Code variants (not in agent config)
+-    tracker.add("code", "Visual Studio Code")
+-    check_tool("code", tracker=tracker)
+-
+-    tracker.add("code-insiders", "Visual Studio Code Insiders")
+-    check_tool("code-insiders", tracker=tracker)
++            ide_based.append(agent_config["name"])
+ 
+-    console.print(tracker.render())
+-
+-    console.print("\n[bold green]Specify CLI is ready to use![/bold green]")
++    editors = [
++        label for tool, label in (("code", "VS Code"), ("code-insiders", "VS Code Insiders"))
++        if check_tool(tool)
++    ]
+ 
++    # Needs attention
+     if not git_ok:
+-        console.print("[dim]Tip: Install git for repository management[/dim]")
++        console.print("[red]✗ git not found[/red] - required for repository management")
++        console.print("  Install from: https://git-scm.com/downloads\n")
++
++    if not found:
++        console.print("[yellow]![/yellow] No AI assistant CLI found. Install at least one, or use an IDE-based agent:\n")
++        for agent_key, cfg in missing:
++            url = cfg.get("install_url") or "-"
++            console.print(f"  [cyan]{agent_key:<14}[/cyan] {cfg['name']:<24} [dim]{url}[/dim]")
++        console.print()
+ 
+-    if not any(agent_results.values()):
+-        console.print("[dim]Tip: Install an AI assistant for the best experience[/dim]")
++    # Summary of what's fine
++    console.print(f"[green]✓[/green] git: {'installed' if git_ok else '[red]missing[/red]'}")
++    if found:
++        console.print(f"[green]✓[/green] AI assistant CLIs: {', '.join(found)}")
++        if missing:
++            console.print(f"[dim]  Not installed ({len(missing)}): {', '.join(k for k, _ in missing)}[/dim]")
++    if ide_based:
++        console.print(f"[dim]  IDE-based agents (not checked): {', '.join(ide_based)}[/dim]")
++    console.print(f"[dim]  Editors: {', '.join(editors) if editors else 'none found'}[/dim]\n")
++
++    if git_ok and found:
++        console.print("[bold green]Specify CLI is ready to use![/bold green]")
++    elif git_ok:
++        console.print("[bold yellow]Specify CLI works, but no AI assistant CLI was found.[/bold yellow]")
++    else:
++        console.print("[bold red]Fix the issues above before using Specify.[/bold red]")
++        raise typer.Exit(1)
+ 
+ @app.command()
+ def version():

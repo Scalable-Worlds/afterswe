@@ -1,0 +1,162 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 74c7d74..334684d 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
+ ### Added
+ 
+ - Release binaries now come with GitHub artifact attestations.
++- Remove: `zoxide remove -r` removes a directory and everything beneath it.
+ 
+ ### Fixed
+ 
+diff --git a/contrib/completions/_zoxide b/contrib/completions/_zoxide
+index 2f4c9f0..056da79 100644
+--- a/contrib/completions/_zoxide
++++ b/contrib/completions/_zoxide
+@@ -202,6 +202,8 @@ _arguments "${_arguments_options[@]}" : \
+ ;;
+ (remove)
+ _arguments "${_arguments_options[@]}" : \
++'-r[Also remove every directory beneath each path]' \
++'--recursive[Also remove every directory beneath each path]' \
+ '-h[Print help]' \
+ '--help[Print help]' \
+ '-V[Print version]' \
+diff --git a/contrib/completions/_zoxide.ps1 b/contrib/completions/_zoxide.ps1
+index a76c12c..1463201 100644
+--- a/contrib/completions/_zoxide.ps1
++++ b/contrib/completions/_zoxide.ps1
+@@ -171,6 +171,8 @@ Register-ArgumentCompleter -Native -CommandName 'zoxide' -ScriptBlock {
+             break
+         }
+         'zoxide;remove' {
++            [CompletionResult]::new('-r', '-r', [CompletionResultType]::ParameterName, 'Also remove every directory beneath each path')
++            [CompletionResult]::new('--recursive', '--recursive', [CompletionResultType]::ParameterName, 'Also remove every directory beneath each path')
+             [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+diff --git a/contrib/completions/zoxide.bash b/contrib/completions/zoxide.bash
+index 1e6fdcf..d77d50d 100644
+--- a/contrib/completions/zoxide.bash
++++ b/contrib/completions/zoxide.bash
+@@ -325,7 +325,7 @@ _zoxide() {
+             return 0
+             ;;
+         zoxide__subcmd__remove)
+-            opts="-h -V --help --version [PATHS]..."
++            opts="-r -h -V --recursive --help --version [PATHS]..."
+             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                 return 0
+diff --git a/contrib/completions/zoxide.elv b/contrib/completions/zoxide.elv
+index 5ba33fa..7d00517 100644
+--- a/contrib/completions/zoxide.elv
++++ b/contrib/completions/zoxide.elv
+@@ -152,6 +152,8 @@ set edit:completion:arg-completer[zoxide] = {|@words|
+             cand --version 'Print version'
+         }
+         &'zoxide;remove'= {
++            cand -r 'Also remove every directory beneath each path'
++            cand --recursive 'Also remove every directory beneath each path'
+             cand -h 'Print help'
+             cand --help 'Print help'
+             cand -V 'Print version'
+diff --git a/contrib/completions/zoxide.fish b/contrib/completions/zoxide.fish
+index 6d7e5b2..7c58318 100644
+--- a/contrib/completions/zoxide.fish
++++ b/contrib/completions/zoxide.fish
+@@ -91,5 +91,6 @@ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s l -l list -d 'Li
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s s -l score -d 'Print score with results'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s h -l help -d 'Print help'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s V -l version -d 'Print version'
++complete -c zoxide -n "__fish_zoxide_using_subcommand remove" -s r -l recursive -d 'Also remove every directory beneath each path'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand remove" -s h -l help -d 'Print help'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand remove" -s V -l version -d 'Print version'
+diff --git a/contrib/completions/zoxide.nu b/contrib/completions/zoxide.nu
+index 4d07049..23fb481 100644
+--- a/contrib/completions/zoxide.nu
++++ b/contrib/completions/zoxide.nu
+@@ -125,6 +125,7 @@ module completions {
+ 
+   # Remove a directory from the database
+   export extern "zoxide remove" [
++    --recursive(-r)           # Also remove every directory beneath each path
+     --help(-h)                # Print help
+     --version(-V)             # Print version
+     ...paths: path
+diff --git a/contrib/completions/zoxide.ts b/contrib/completions/zoxide.ts
+index 207da2f..6e5708c 100644
+--- a/contrib/completions/zoxide.ts
++++ b/contrib/completions/zoxide.ts
+@@ -361,6 +361,10 @@ const completion: Fig.Spec = {
+       name: "remove",
+       description: "Remove a directory from the database",
+       options: [
++        {
++          name: ["-r", "--recursive"],
++          description: "Also remove every directory beneath each path",
++        },
+         {
+           name: ["-h", "--help"],
+           description: "Print help",
+diff --git a/src/cmd/cmd.rs b/src/cmd/cmd.rs
+index 0de2ee5..85e29ff 100644
+--- a/src/cmd/cmd.rs
++++ b/src/cmd/cmd.rs
+@@ -206,6 +206,10 @@ pub struct Query {
+     help_template = HelpTemplate,
+ )]
+ pub struct Remove {
++    /// Also remove every directory beneath each path
++    #[clap(short, long)]
++    pub recursive: bool,
++
+     #[clap(value_hint = ValueHint::DirPath)]
+     pub paths: Vec<String>,
+ }
+diff --git a/src/cmd/remove.rs b/src/cmd/remove.rs
+index 85204ea..b58a410 100644
+--- a/src/cmd/remove.rs
++++ b/src/cmd/remove.rs
+@@ -9,6 +9,14 @@ impl Run for Remove {
+         let mut db = Database::open()?;
+ 
+         for path in &self.paths {
++            if self.recursive {
++                let path_abs = util::resolve_path(path)?;
++                if db.remove_tree(&path_abs) == 0 {
++                    bail!("path not found in database: {path}")
++                }
++                continue;
++            }
++
+             if !db.remove(path) {
+                 let path_abs = util::resolve_path(path)?;
+                 let path_abs = util::path_to_str(&path_abs)?;
+diff --git a/src/db/mod.rs b/src/db/mod.rs
+index f732109..f7f4cd1 100644
+--- a/src/db/mod.rs
++++ b/src/db/mod.rs
+@@ -141,6 +141,21 @@ impl Database {
+         }
+     }
+ 
++    /// Removes `path` and every entry beneath it. Returns the number removed.
++    pub fn remove_tree(&mut self, path: impl AsRef<std::path::Path>) -> usize {
++        let path = path.as_ref();
++        let mut removed = 0;
++        self.with_dirs_mut(|dirs| {
++            let before = dirs.len();
++            dirs.retain(|dir| !std::path::Path::new(dir.path.as_ref() as &str).starts_with(path));
++            removed = before - dirs.len();
++        });
++        if removed > 0 {
++            self.with_dirty_mut(|dirty| *dirty = true);
++        }
++        removed
++    }
++
+     pub fn swap_remove(&mut self, idx: usize) {
+         self.with_dirs_mut(|dirs| dirs.swap_remove(idx));
+         self.with_dirty_mut(|dirty| *dirty = true);

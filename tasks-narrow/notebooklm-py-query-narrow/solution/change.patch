@@ -1,0 +1,13 @@
+diff --git a/src/notebooklm/notebooklm_cli.py b/src/notebooklm/notebooklm_cli.py
+index 9bbf6a8..2e4e2b8 100644
+--- a/src/notebooklm/notebooklm_cli.py
++++ b/src/notebooklm/notebooklm_cli.py
+@@ -436,8 +436,6 @@ def query_notebook(ctx, notebook_id, query_text, conversation_id):
+ 
+         console.print(f"[bold cyan]Answer:[/bold cyan]")
+         console.print(result["answer"])
+-        console.print(f"\n[dim]Conversation ID: {result['conversation_id']}[/dim]")
+-        console.print(f"[dim]Turn: {result['turn_number']}[/dim]")
+ 
+     except Exception as e:
+         console.print(f"[red]Error: {e}[/red]")

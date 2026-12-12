@@ -1,0 +1,130 @@
+diff --git a/jrnl/args.py b/jrnl/args.py
+index 4368518..eb52e50 100644
+--- a/jrnl/args.py
++++ b/jrnl/args.py
+@@ -376,7 +376,8 @@ def parse_args(args: list[str] = []) -> argparse.Namespace:
+         "--short",
+         dest="short",
+         action="store_true",
+-        help="Show only titles or line containing the search tags",
++        help="Show only entry titles. When searching with -contains or tags and "
++        "the match is in the body, also show an excerpt around the match",
+     )
+     exporting.add_argument(
+         "-s",
+diff --git a/jrnl/journals/Entry.py b/jrnl/journals/Entry.py
+index c1071a5..15ed0e4 100644
+--- a/jrnl/journals/Entry.py
++++ b/jrnl/journals/Entry.py
+@@ -100,9 +100,41 @@ class Entry:
+             body=self.body.rstrip("\n "),
+         )
+ 
++    def _search_excerpt(self, context: int = 40) -> str:
++        """Return a one-line excerpt around the first search match in the body.
++
++        Only used by short output. Returns "" when there is no active search,
++        when the match is already visible in the title, or when nothing in the
++        body matches."""
++        needles = [
++            *(self.journal.search_contains or []),
++            *(self.journal.search_tags or []),
++        ]
++        needles = [needle for needle in needles if needle]
++        if not needles or any(
++            re.search(re.escape(needle), self.title, re.IGNORECASE)
++            for needle in needles
++        ):
++            return ""
++
++        for line in self.body.splitlines():
++            matches = [
++                match.start()
++                for needle in needles
++                for match in re.finditer(re.escape(needle), line, re.IGNORECASE)
++            ]
++            if matches:
++                start = max(0, min(matches) - context)
++                end = min(len(line), min(matches) + context)
++                text = " ".join(line[start:end].split())
++                prefix = "… " if start > 0 else ""
++                suffix = " …" if end < len(line) else ""
++                return f"{prefix}{text}{suffix}"
++        return ""
++
+     def pprint(self, short: bool = False) -> str:
+         """Returns a pretty-printed version of the entry.
+-        If short is true, only print the title."""
++        If short is true, only print the title (plus a search excerpt, if any)."""
+         # Handle indentation
+         if self.journal.config["indent_character"]:
+             indent = self.journal.config["indent_character"].rstrip() + " "
+@@ -175,7 +207,8 @@ class Entry:
+         )
+ 
+         if short:
+-            return title
++            excerpt = self._search_excerpt()
++            return f"{title}  {excerpt}" if excerpt else title
+         else:
+             return "{title}{sep}{body}\n".format(
+                 title=title, sep="\n" if has_body else "", body=body if has_body else ""
+diff --git a/jrnl/journals/Journal.py b/jrnl/journals/Journal.py
+index b3964f0..0a15dce 100644
+--- a/jrnl/journals/Journal.py
++++ b/jrnl/journals/Journal.py
+@@ -48,6 +48,7 @@ class Journal:
+         self.config.update(kwargs)
+         # Set up date parser
+         self.search_tags = None  # Store tags we're highlighting
++        self.search_contains = None  # Store -contains terms, used by --short excerpts
+         self.name = name
+         self.entries = []
+         self.encryption_method = None
+@@ -355,6 +356,7 @@ class Journal:
+         exclude is a list of the tags which should not appear in the results.
+         entry is kept if any tag is present, unless they appear in exclude."""
+         self.search_tags = {tag.lower() for tag in tags}
++        self.search_contains = list(contains or [])
+         excluded_tags = {tag.lower() for tag in exclude}
+         end_date = time.parse(end_date, inclusive=True)
+         start_date = time.parse(start_date)
+diff --git a/tests/bdd/features/search.feature b/tests/bdd/features/search.feature
+index dee108b..c394089 100644
+--- a/tests/bdd/features/search.feature
++++ b/tests/bdd/features/search.feature
+@@ -95,9 +95,9 @@ Feature: Searching in a journal
+         And the output should contain "3 entries found"
+         And the output should be
+             """
+-            2020-08-29 11:11 Entry the first.
+-            2020-08-31 14:32 A second entry in what I hope to be a long series.
+-            2020-09-24 09:14 The third entry finally after weeks without writing.
++            2020-08-29 11:11 Entry the first.  Lorem @ipsum dolor sit amet, consectetur …
++            2020-08-31 14:32 A second entry in what I hope to be a long series.  … us. Donec eleifend nec mi non volutpat. Lorem ipsum dolor sit amet,
++            2020-09-24 09:14 The third entry finally after weeks without writing.  I'm so excited about emojis. 💯 🎶 💩
+             """
+ 
+         Examples: configs
+@@ -113,7 +113,7 @@ Feature: Searching in a journal
+         And the output should contain "1 entry found"
+         And the output should be
+             """
+-            2020-09-24 09:14 The third entry finally after weeks without writing.
++            2020-09-24 09:14 The third entry finally after weeks without writing.  I'm so excited about emojis. 💯 🎶 💩
+             """
+ 
+         Examples: configs
+@@ -122,6 +122,12 @@ Feature: Searching in a journal
+         | basic_folder.yaml  |
+         | basic_dayone.yaml  |
+ 
++    Scenario: --short shows the line containing a tag that only appears in the body
++        Given we use the config "basic_onefile.yaml"
++        When we run "jrnl @tagthree --short"
++        Then we should get no error
++        And the output should be "2020-09-24 09:14 The third entry finally after weeks without writing.  ante eget fringilla. @tagthree and also @tagone"
++
+     Scenario Outline: Searching for a string within tag results
+         Given we use the config "<config_file>"
+         When we run "jrnl @tagone -contains maybe"

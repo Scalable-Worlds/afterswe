@@ -1,0 +1,7 @@
+{
+ "task": "zoxide-query-narrow",
+ "project": "zoxide",
+ "command": "query",
+ "request": "narrow",
+ "k": 1
+}

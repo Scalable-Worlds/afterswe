@@ -1,0 +1,15 @@
+diff --git a/khard/contacts.py b/khard/contacts.py
+index a0b36ae..9d7d539 100644
+--- a/khard/contacts.py
++++ b/khard/contacts.py
+@@ -234,8 +234,8 @@ class VCardWrapper:
+             if not isinstance(standard_types, list):
+                 standard_types = [standard_types]
+             for type in standard_types:
+-                type = type.strip()
+-                if type and type.lower() != "pref":
++                type = type.strip().lower()
++                if type and type != "pref":
+                     if not type.lower().startswith("x-"):
+                         type_list.append(type)
+                     elif type[2:].lower() not in [x.lower()

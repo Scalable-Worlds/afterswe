@@ -1,0 +1,100 @@
+diff --git a/papis/commands/tag.py b/papis/commands/tag.py
+index 675020fb..497b4922 100644
+--- a/papis/commands/tag.py
++++ b/papis/commands/tag.py
+@@ -177,7 +177,8 @@ def cli(
+         try:
+             new_data, status = _apply_operations(
+                 document, operations,
+-                field_types=field_types)
++                field_types=field_types,
++                skip_missing_renames=True)
+         except Exception as exc:
+             logger.error("Failed to apply metadata changes to document: %s.",
+                          describe(document), exc_info=exc)
+diff --git a/papis/commands/update.py b/papis/commands/update.py
+index ecd2ef10..1ec6c1ca 100644
+--- a/papis/commands/update.py
++++ b/papis/commands/update.py
+@@ -243,6 +243,14 @@ class OperationError(Exception):
+     """Error occurring during validation or application of an operation."""
+ 
+ 
++class _MissingValueError(OperationError):
++    """The value to operate on is absent from the document.
++
++    Raised when a list value (or the list field itself) does not exist, so that
++    callers may choose to skip such documents instead of reporting an error.
++    """
++
++
+ @enum.unique
+ class OperationType(enum.Enum):
+     """Supported types of operations on document fields."""
+@@ -518,7 +526,7 @@ def _apply_operation_remove(
+     """
+ 
+     if key not in data:
+-        raise OperationError(f"cannot remove from non-existent field '{key}'")
++        raise _MissingValueError(f"cannot remove from non-existent field '{key}'")
+ 
+     doc_value = data[key]
+     if not isinstance(doc_value, list):
+@@ -534,7 +542,8 @@ def _apply_operation_remove(
+         try:
+             idx = doc_value.index(value)
+         except ValueError:
+-            raise OperationError(f"'{key}' field does not contain '{value}'") from None
++            raise _MissingValueError(
++                f"'{key}' field does not contain '{value}'") from None
+ 
+     data[key].pop(idx)
+     return idx
+@@ -644,7 +653,13 @@ def _apply_operations(
+         document: Document,
+         key_ops: Sequence[tuple[str, Sequence[Operation]]], *,
+         field_types: dict[str, type] | None = None,
++        skip_missing_renames: bool = False,
+     ) -> tuple[dict[str, Any], ApplyStatus]:
++    """
++    :param skip_missing_renames: if True, a rename operation whose old value is
++        not present in the document is silently skipped (and does not count as
++        a failure) instead of being logged as an error.
++    """
+     if field_types is None:
+         field_types = {}
+ 
+@@ -681,6 +696,15 @@ def _apply_operations(
+                     _apply_operation_rename(new_data, op.key, op.value, op.to_value)
+                 else:
+                     raise TypeError(f"unknown operation type: {type(op)}")
++            except _MissingValueError as exc:
++                if skip_missing_renames and op.optype == OperationType.Rename:
++                    logger.debug("Skipping '--rename' on key '%s': %s.", key, exc)
++                    continue
++
++                logger.error("Failed '--%s' operation on key '%s': %s.",
++                             op.optype.name.lower(), key, exc)
++
++                status |= ApplyStatus.Failed
+             except OperationError as exc:
+                 logger.error("Failed '--%s' operation on key '%s': %s.",
+                              op.optype.name.lower(), key, exc)
+diff --git a/tests/commands/test_tag.py b/tests/commands/test_tag.py
+index 87ae2695..dc575911 100644
+--- a/tests/commands/test_tag.py
++++ b/tests/commands/test_tag.py
+@@ -191,9 +191,11 @@ def test_tag_rename_missing_value_cli(
+ 
+     cli_runner = PapisRunner()
+ 
+-    # check --rename missing tag
++    # check --rename missing tag: documents without the tag are skipped quietly
+     result = cli_runner.invoke(
+         cli,
+         ["--rename", "tag_nonexistent", "tag_renamed1", "krishnamurti"],
+     )
+-    assert result.exit_code == 1
++    assert result.exit_code == 0
++    assert "Failed" not in result.output
++    assert "does not contain" not in result.output

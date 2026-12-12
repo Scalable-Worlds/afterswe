@@ -1,0 +1,7 @@
+{
+ "task": "commitizen-ls-narrow",
+ "project": "commitizen",
+ "command": "ls",
+ "request": "narrow",
+ "k": 1
+}

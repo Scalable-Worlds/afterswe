@@ -1,0 +1,13 @@
+diff --git a/src/arguments.rs b/src/arguments.rs
+index b5db30c..27ee6a6 100644
+--- a/src/arguments.rs
++++ b/src/arguments.rs
+@@ -453,7 +453,7 @@ pub(crate) struct Subcommand {
+   #[arg(
+     add = ArgValueCompleter::new(Completer::complete_module),
+     conflicts_with = "arguments",
+-    help = "List available recipes in <MODULE> or root if omitted",
++    help = "List available recipes in <MODULE> or root if omitted, private recipes included",
+     help_heading = Self::HEADING,
+     long,
+     num_args = 0..,

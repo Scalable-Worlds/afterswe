@@ -1,0 +1,32 @@
+diff --git a/src/basic_memory/cli/commands/status.py b/src/basic_memory/cli/commands/status.py
+index 5f69607..c25ddb4 100644
+--- a/src/basic_memory/cli/commands/status.py
++++ b/src/basic_memory/cli/commands/status.py
+@@ -87,6 +87,19 @@ def build_directory_summary(counts: Dict[str, int]) -> str:
+     return " ".join(parts)
+ 
+ 
++def build_totals_summary(changes: SyncReport) -> str:
++    """Build a one-line summary of total changes across all directories."""
++    # Count from the report itself so moves aren't double-counted across directories
++    return build_directory_summary(
++        {
++            "new": len(changes.new),
++            "modified": len(changes.modified),
++            "moved": len(changes.moves),
++            "deleted": len(changes.deleted),
++        }
++    )
++
++
+ def display_changes(project_name: str, title: str, changes: SyncReport, verbose: bool = False):
+     """Display changes using Rich for better visualization."""
+     tree = Tree(f"{project_name}: {title}")
+@@ -119,6 +132,7 @@ def display_changes(project_name: str, title: str, changes: SyncReport, verbose:
+             if summary:  # Only show directories with changes
+                 tree.add(f"[bold]{dir_name}/[/bold] {summary}")
+ 
++    tree.add(f"[bold]Total:[/bold] {build_totals_summary(changes)}")
+     console.print(Panel(tree, expand=False))
+ 
+ 

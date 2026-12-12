@@ -1,0 +1,7 @@
+{
+ "task": "prek-identify",
+ "project": "prek",
+ "command": "identify",
+ "request": "open",
+ "k": 1
+}

@@ -1,0 +1,58 @@
+version: '3'
+
+vars:
+  APP: demo
+
+tasks:
+  test:
+    desc: Run the unit tests
+    deps: [build]
+    cmds:
+      - echo "testing {{.APP}}"
+
+  build:
+    desc: Compile the application
+    aliases: [b]
+    sources:
+      - src/*.txt
+    generates:
+      - out/app.txt
+    cmds:
+      - mkdir -p out
+      - cat src/*.txt > out/app.txt
+
+  lint:
+    desc: Check formatting
+    cmds:
+      - echo "linting"
+
+  deploy:
+    desc: Roll out to an environment
+    summary: |
+      Rolls the application out.
+
+      Needs the name of the environment in ENV.
+    requires:
+      vars: [ENV]
+    deps: [test]
+    cmds:
+      - echo "deploying {{.APP}} to {{.ENV}}"
+
+  docs:
+    desc: Build the documentation
+    sources:
+      - docs/*.md
+    generates:
+      - out/docs.txt
+    cmds:
+      - mkdir -p out
+      - cat docs/*.md > out/docs.txt
+
+  clean:
+    cmds:
+      - rm -rf out
+
+  helper:
+    internal: true
+    cmds:
+      - echo "internal"

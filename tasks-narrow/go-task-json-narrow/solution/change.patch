@@ -1,0 +1,53 @@
+diff --git a/internal/editors/output.go b/internal/editors/output.go
+index eff0a0cb..e0f17c95 100644
+--- a/internal/editors/output.go
++++ b/internal/editors/output.go
+@@ -18,6 +18,7 @@ type (
+ 		Desc     string    `json:"desc"`
+ 		Summary  string    `json:"summary"`
+ 		Aliases  []string  `json:"aliases"`
++		Deps     []string  `json:"deps"`
+ 		UpToDate *bool     `json:"up_to_date,omitempty"`
+ 		Location *Location `json:"location"`
+ 	}
+@@ -34,12 +35,19 @@ func NewTask(task *ast.Task) Task {
+ 	if len(task.Aliases) > 0 {
+ 		aliases = task.Aliases
+ 	}
++	deps := make([]string, 0, len(task.Deps))
++	for _, dep := range task.Deps {
++		if dep != nil {
++			deps = append(deps, dep.Task)
++		}
++	}
+ 	return Task{
+ 		Name:    task.Name(),
+ 		Task:    task.Task,
+ 		Desc:    task.Desc,
+ 		Summary: task.Summary,
+ 		Aliases: aliases,
++		Deps:    deps,
+ 		Location: &Location{
+ 			Line:     task.Location.Line,
+ 			Column:   task.Location.Column,
+diff --git a/testdata/json_list_format/testdata/TestJsonListFormat.golden b/testdata/json_list_format/testdata/TestJsonListFormat.golden
+index 5a17b3ed..1c48abde 100644
+--- a/testdata/json_list_format/testdata/TestJsonListFormat.golden
++++ b/testdata/json_list_format/testdata/TestJsonListFormat.golden
+@@ -6,13 +6,14 @@
+       "desc": "task description",
+       "summary": "",
+       "aliases": [],
++      "deps": [],
+       "up_to_date": false,
+       "location": {
+         "line": 4,
+         "column": 3,
+-        "taskfile": "{{.TEST_DIR}}/testdata/json_list_format/Taskfile.yml"
++        "taskfile": "/app/testdata/json_list_format/Taskfile.yml"
+       }
+     }
+   ],
+-  "location": "{{.TEST_DIR}}/testdata/json_list_format/Taskfile.yml"
++  "location": "/app/testdata/json_list_format/Taskfile.yml"
+ }

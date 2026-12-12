@@ -1,0 +1,88 @@
+diff --git a/cmd/bd/ready.go b/cmd/bd/ready.go
+index e1ceb8447..4b6dac2de 100644
+--- a/cmd/bd/ready.go
++++ b/cmd/bd/ready.go
+@@ -269,6 +269,41 @@ This is useful for agents executing molecules to see which steps can run next.`,
+ 	},
+ }
+ 
++func blockedIssueTitles(ctx context.Context, reader interface {
++	GetIssuesByIDs(context.Context, []string) ([]*types.Issue, error)
++}, blocked []*types.BlockedIssue) map[string]string {
++	ids := make([]string, 0)
++	seen := make(map[string]bool)
++	for _, issue := range blocked {
++		for _, id := range issue.BlockedBy {
++			if !seen[id] {
++				seen[id] = true
++				ids = append(ids, id)
++			}
++		}
++	}
++	titles := make(map[string]string, len(ids))
++	issues, err := reader.GetIssuesByIDs(ctx, ids)
++	if err == nil {
++		for _, issue := range issues {
++			titles[issue.ID] = issue.Title
++		}
++	}
++	return titles
++}
++
++func formatBlockerTitles(ids []string, titles map[string]string) string {
++	parts := make([]string, 0, len(ids))
++	for _, id := range ids {
++		if title := titles[id]; title != "" {
++			parts = append(parts, fmt.Sprintf("%s: %s", id, title))
++		} else {
++			parts = append(parts, id)
++		}
++	}
++	return strings.Join(parts, ", ")
++}
++
+ // blockedFilterFromFlags builds the blocked-issue filter from blockedCmd's
+ // flags. Both the direct and the proxied-server path call it, so the two
+ // cannot drift as filtering flags are added.
+@@ -328,6 +363,7 @@ var blockedCmd = &cobra.Command{
+ 			fmt.Printf("\n%s No blocked issues\n\n", ui.RenderPass("✨"))
+ 			return nil
+ 		}
++		blockerTitles := blockedIssueTitles(ctx, store, blocked)
+ 		fmt.Printf("\n%s Blocked issues (%d):\n\n", ui.RenderFail("🚫"), len(blocked))
+ 		for _, issue := range blocked {
+ 			fmt.Printf("[%s] %s: %s\n",
+@@ -337,8 +373,8 @@ var blockedCmd = &cobra.Command{
+ 			if blockedBy == nil {
+ 				blockedBy = []string{}
+ 			}
+-			fmt.Printf("  Blocked by %d open dependencies: %v\n",
+-				issue.BlockedByCount, blockedBy)
++			fmt.Printf("  Blocked by %d open dependencies: %s\n",
++				issue.BlockedByCount, formatBlockerTitles(blockedBy, blockerTitles))
+ 			fmt.Println()
+ 		}
+ 		return nil
+diff --git a/cmd/bd/ready_proxied_server.go b/cmd/bd/ready_proxied_server.go
+index 1eb840175..e12b240d5 100644
+--- a/cmd/bd/ready_proxied_server.go
++++ b/cmd/bd/ready_proxied_server.go
+@@ -97,6 +97,7 @@ func runBlockedProxiedServer(cmd *cobra.Command, ctx context.Context) error {
+ 		fmt.Printf("\n%s No blocked issues\n\n", ui.RenderPass("✨"))
+ 		return nil
+ 	}
++	blockerTitles := blockedIssueTitles(ctx, uw.IssueUseCase(), blocked)
+ 	fmt.Printf("\n%s Blocked issues (%d):\n\n", ui.RenderFail("🚫"), len(blocked))
+ 	for _, issue := range blocked {
+ 		fmt.Printf("[%s] %s: %s\n",
+@@ -106,8 +107,8 @@ func runBlockedProxiedServer(cmd *cobra.Command, ctx context.Context) error {
+ 		if blockedBy == nil {
+ 			blockedBy = []string{}
+ 		}
+-		fmt.Printf("  Blocked by %d open dependencies: %v\n",
+-			issue.BlockedByCount, blockedBy)
++		fmt.Printf("  Blocked by %d open dependencies: %s\n",
++			issue.BlockedByCount, formatBlockerTitles(blockedBy, blockerTitles))
+ 		fmt.Println()
+ 	}
+ 	return nil

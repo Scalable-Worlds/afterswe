@@ -1,0 +1,338 @@
+diff --git a/.changeset/brave-pandas-watch.md b/.changeset/brave-pandas-watch.md
+new file mode 100644
+index 0000000..1cbc049
+--- /dev/null
++++ b/.changeset/brave-pandas-watch.md
+@@ -0,0 +1,5 @@
++---
++"@changesets/cli": minor
++---
++
++Added a `changeset pre status` command to report whether the repository is in prerelease mode and with which tag, so `pre.json` doesn't have to be read directly. Pass `--output <file>` to write the state as JSON for scripts.
+diff --git a/docs/guide/cli.md b/docs/guide/cli.md
+index 98df3a6..afb6733 100644
+--- a/docs/guide/cli.md
++++ b/docs/guide/cli.md
+@@ -173,10 +173,25 @@ This is helpful in situations where a different tool is used to publish packages
+ 
+ <div v-html="data.preHelpMessage" />
+ 
+-The `pre` command is used to enter or exit [prerelease mode](./prereleases.md). It does not do any versioning but prepares Changesets in a state for prereleases.
++The `pre` command is used to enter, exit, or check [prerelease mode](./prereleases.md). It does not do any versioning but prepares Changesets in a state for prereleases.
+ 
+ When you want to do a prerelease, run `pre enter <tag>` to enter prerelease mode with the given tag, then do the normal release process as usual. When you're ready for a stable release, run `pre exit` and do the normal release process again.
+ 
++Run `pre status` to show whether the repository is in prerelease mode and with which tag, instead of reading the `pre.json` file yourself. Pass `--output <file>` to write that state as JSON so it can be consumed by other tools.
++
++```bash
++$ changeset pre status --output pre-mode.json
++```
++
++```json [pre-mode.json]
++{
++  "mode": "pre",
++  "tag": "beta"
++}
++```
++
++`mode` is `"pre"` while in prerelease mode, `"exit"` when prerelease mode has been exited but not versioned yet, and `"off"` when there is no prerelease state at all. `tag` is `null` only when `mode` is `"off"`.
++
+ ::: warning Prereleases are complicated
+ Many of the safety rails that Changesets helps you with are taken off in prerelease mode. You may also prefer using [snapshot releases](./snapshot-releases.md) for a slightly less involved process. It is highly recommended to read through the [prereleases](./prereleases.md) documentation before using this command.
+ :::
+diff --git a/docs/guide/prereleases.md b/docs/guide/prereleases.md
+index 2bd596f..7b23df1 100644
+--- a/docs/guide/prereleases.md
++++ b/docs/guide/prereleases.md
+@@ -50,6 +50,32 @@ This will generate a `pre.json` file in the `.changeset` folder that stores the
+ 
+ Commit the changes and Changesets will now be in prerelease mode.
+ 
++## Check Prerelease Mode
++
++Run [`pre status`](./cli.md#pre) to show whether the repository is currently in prerelease mode and with which tag, without reading the `pre.json` file yourself.
++
++::: code-group
++
++```bash [pnpm]
++$ pnpm changeset pre status
++```
++
++```bash [npm]
++$ npx @changesets/cli pre status
++```
++
++```bash [yarn]
++$ yarn changeset pre status
++```
++
++:::
++
++For scripts, pass `--output <file>` to write the state as JSON instead of printing it. The `mode` is `"pre"` while in prerelease mode, `"exit"` when prerelease mode has been exited but not versioned yet, and `"off"` when there is no prerelease state at all.
++
++```bash
++$ changeset pre status --output pre-mode.json
++```
++
+ ## Release Prerelease Versions
+ 
+ When you want to release a prerelease version, you can run the [`version`](./cli.md#version) and [`publish`](./cli.md#publish) commands as usual. See the [Versioning and Publishing](./versioning-and-publishing.md) guide for the usual flow.
+diff --git a/packages/cli/src/cli.test.ts b/packages/cli/src/cli.test.ts
+index 6840691..b5e0265 100644
+--- a/packages/cli/src/cli.test.ts
++++ b/packages/cli/src/cli.test.ts
+@@ -307,6 +307,35 @@ const tests: CommandTest[] = [
+       },
+     ],
+   },
++  {
++    command: "pre",
++    fn: pre,
++    cases: [
++      {
++        args: ["status"],
++        options: {
++          command: "status",
++        },
++      },
++      {
++        args: ["status", "-o", "pre-status.json"],
++        options: {
++          command: "status",
++          output: "pre-status.json",
++        },
++      },
++      {
++        args: ["status"],
++        env: {
++          CHANGESETS_OUTPUT: "pre-status.json",
++        },
++        options: {
++          command: "status",
++          output: "pre-status.json",
++        },
++      },
++    ],
++  },
+ ];
+ 
+ for (const { command, fn, cases } of tests) {
+diff --git a/packages/cli/src/cli.ts b/packages/cli/src/cli.ts
+index 6353f27..09ec295 100644
+--- a/packages/cli/src/cli.ts
++++ b/packages/cli/src/cli.ts
+@@ -187,15 +187,20 @@ cli
+ 
+ cli
+   .command(
+-    "pre <enter|exit> [tag]",
+-    "Enter or exit prerelease mode (tag required for enter)",
++    "pre <enter|exit|status> [tag]",
++    "Enter, exit, or show the status of prerelease mode (tag required for enter)",
+   )
++  .option(
++    "-o, --output <file>",
++    "Output the pre mode status as JSON to a file (status only)",
++  )
++  .example("  $ changeset pre status")
+   .action(async (command: string, tag: string | undefined, options) => {
+-    normalizeOptions(options);
++    withEnvOptions(normalizeOptions(options));
+ 
+-    if (command !== "enter" && command !== "exit") {
++    if (command !== "enter" && command !== "exit" && command !== "status") {
+       log.error(
+-        `Only ${c.cyan("enter")} or ${c.cyan("exit")} is accepted after pre`,
++        `Only ${c.cyan("enter")}, ${c.cyan("exit")} or ${c.cyan("status")} is accepted after pre`,
+       );
+       throw new ExitError(1);
+     }
+diff --git a/packages/cli/src/commands/pre/index.test.ts b/packages/cli/src/commands/pre/index.test.ts
+index bb4d913..3989969 100644
+--- a/packages/cli/src/commands/pre/index.test.ts
++++ b/packages/cli/src/commands/pre/index.test.ts
+@@ -153,3 +153,78 @@ describe("exitPre", () => {
+     );
+   });
+ });
++
++describe("preStatus", () => {
++  const rootPackageJson = JSON.stringify({
++    private: true,
++    name: "root-pkg",
++    workspaces: ["packages/*"],
++  });
++
++  function statusTestdir(preJson?: unknown) {
++    return testdir({
++      "package.json": rootPackageJson,
++      "package-lock.json": "",
++      ".changeset/config.json": JSON.stringify({}),
++      ...(preJson == null
++        ? {}
++        : { ".changeset/pre.json": JSON.stringify(preJson) }),
++    });
++  }
++
++  it("should report not being in pre mode", async () => {
++    const cwd = await statusTestdir();
++
++    await expect(pre({ cwd, command: "status" })).resolves.toEqual({
++      mode: "off",
++      tag: null,
++    });
++    expect(mockedLogger.info).toHaveBeenCalledWith(
++      expect.stringContaining("Not in pre mode"),
++    );
++    expect(mockedLogger.info).toHaveBeenCalledWith(
++      expect.stringContaining("changeset pre enter <tag>"),
++    );
++  });
++  it("should report the pre mode tag", async () => {
++    const cwd = await statusTestdir({ mode: "pre", tag: "next" });
++
++    await expect(pre({ cwd, command: "status" })).resolves.toEqual({
++      mode: "pre",
++      tag: "next",
++    });
++    expect(mockedLogger.info).toHaveBeenCalledWith(
++      expect.stringContaining("In pre mode with tag next"),
++    );
++    expect(mockedLogger.info).toHaveBeenCalledWith(
++      expect.stringContaining("changeset pre exit"),
++    );
++  });
++  it("should report an exited pre mode as not in pre mode", async () => {
++    const cwd = await statusTestdir({ mode: "exit", tag: "beta" });
++
++    await expect(pre({ cwd, command: "status" })).resolves.toEqual({
++      mode: "exit",
++      tag: "beta",
++    });
++    expect(mockedLogger.info).toHaveBeenCalledWith(
++      expect.stringContaining(
++        "Not in pre mode, the exit from pre mode with tag beta",
++      ),
++    );
++  });
++  it("should write the status as JSON to the output file", async () => {
++    const cwd = await statusTestdir({ mode: "pre", tag: "next" });
++
++    await expect(
++      pre({ cwd, command: "status", output: "out/pre-status.json" }),
++    ).resolves.toEqual({ mode: "pre", tag: "next" });
++
++    expect(
++      JSON.parse(
++        await fs.readFile(path.join(cwd, "out", "pre-status.json"), "utf8"),
++      ),
++    ).toEqual({ mode: "pre", tag: "next" });
++    expect(mockedLogger.info).not.toHaveBeenCalled();
++  });
++});
+diff --git a/packages/cli/src/commands/pre/index.ts b/packages/cli/src/commands/pre/index.ts
+index 5c1fe13..220ee78 100644
+--- a/packages/cli/src/commands/pre/index.ts
++++ b/packages/cli/src/commands/pre/index.ts
+@@ -1,15 +1,26 @@
++import fs from "node:fs/promises";
++import path from "node:path";
+ import c from "@changesets/color";
+ import {
+   PreExitButNotInPreModeError,
+   PreEnterButInPreModeError,
+   ExitError,
+ } from "@changesets/errors";
+-import { exitPre, enterPre } from "@changesets/pre";
++import { exitPre, enterPre, readPreState } from "@changesets/pre";
+ import { log } from "@clack/prompts";
+ import { getPackages } from "@manypkg/get-packages";
+ import { ensureChangesetFolder } from "../shared.ts";
+ 
+-export type PreOptions = PreOptionsEnter | PreOptionsExit;
++export type PreOptions = PreOptionsEnter | PreOptionsExit | PreOptionsStatus;
++
++/**
++ * `"off"` means there is no `pre.json` at all, while `"exit"` means the intent to
++ * exit prerelease mode is recorded and waiting to be versioned.
++ */
++export type PreModeStatus =
++  | { mode: "pre"; tag: string }
++  | { mode: "exit"; tag: string }
++  | { mode: "off"; tag: null };
+ 
+ interface PreOptionsEnter extends PreOptionsBase {
+   command: "enter";
+@@ -20,6 +31,11 @@ interface PreOptionsExit extends PreOptionsBase {
+   command: "exit";
+ }
+ 
++interface PreOptionsStatus extends PreOptionsBase {
++  command: "status";
++  output?: string;
++}
++
+ interface PreOptionsBase {
+   cwd?: string;
+ }
+@@ -29,6 +45,10 @@ export async function pre(options: PreOptions) {
+   const packages = await getPackages(cwd);
+   await ensureChangesetFolder(packages.rootDir);
+ 
++  if (options.command === "status") {
++    return preStatus(packages.rootDir, cwd, options.output);
++  }
++
+   if (options.command === "enter") {
+     try {
+       await enterPre(packages.rootDir, options.tag);
+@@ -68,3 +88,49 @@ export async function pre(options: PreOptions) {
+     }
+   }
+ }
++
++async function preStatus(
++  rootDir: string,
++  cwd: string,
++  output: string | undefined,
++): Promise<PreModeStatus> {
++  const preState = await readPreState(rootDir);
++  const status: PreModeStatus =
++    preState == null
++      ? { mode: "off", tag: null }
++      : preState.mode === "pre"
++        ? { mode: "pre", tag: preState.tag }
++        : { mode: "exit", tag: preState.tag };
++
++  if (output) {
++    const outputPath = path.resolve(cwd, output);
++    await fs.mkdir(path.dirname(outputPath), { recursive: true });
++    await fs.writeFile(outputPath, JSON.stringify(status, undefined, 2));
++    return status;
++  }
++
++  if (status.mode === "pre") {
++    log.info(
++      `
++In pre mode with tag ${c.green(status.tag)}.
++Run ${c.cyan("changeset pre exit")} to exit pre mode, then ${c.cyan("changeset version")} to release normal versions.
++      `.trim(),
++    );
++  } else if (status.mode === "exit") {
++    log.info(
++      `
++Not in pre mode, the exit from pre mode with tag ${c.green(status.tag)} has not been versioned yet.
++Run ${c.cyan("changeset version")} to release normal versions.
++      `.trim(),
++    );
++  } else {
++    log.info(
++      `
++Not in pre mode.
++Run ${c.cyan("changeset pre enter <tag>")} to enter pre mode.
++      `.trim(),
++    );
++  }
++
++  return status;
++}

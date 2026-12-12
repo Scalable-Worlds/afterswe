@@ -1,0 +1,43 @@
+diff --git a/@commitlint/cli/src/cli.test.ts b/@commitlint/cli/src/cli.test.ts
+index 56bb3d80..f160c5f5 100644
+--- a/@commitlint/cli/src/cli.test.ts
++++ b/@commitlint/cli/src/cli.test.ts
+@@ -764,6 +764,17 @@ test("should work with relative formatter path", async () => {
+ 	expect(result.exitCode).toBe(ExitCode.CommitlintDefault);
+ });
+ 
++test("should print the report as JSON with --format json", async () => {
++	const cwd = await gitBootstrap("fixtures/warning");
++	const result = cli(["--format", "json"], { cwd })("foo: bar");
++	const output = await result;
++	const report = JSON.parse(output.stdout);
++	expect(report.valid).toBe(false);
++	expect(report.errorCount + report.warningCount).toBeGreaterThan(0);
++	expect(report.results[0].input).toBe("foo: bar");
++	expect(output.stderr).toBe("");
++});
++
+ test("strict: should exit with 3 on error", async () => {
+ 	const cwd = await gitBootstrap("fixtures/warning");
+ 	const result = cli(["--strict"], { cwd })("foo: abcdef");
+diff --git a/@commitlint/cli/src/cli.ts b/@commitlint/cli/src/cli.ts
+index 3fb75a77..1d0a7edc 100644
+--- a/@commitlint/cli/src/cli.ts
++++ b/@commitlint/cli/src/cli.ts
+@@ -557,8 +557,16 @@ function selectParserOpts(parserPreset: ParserPreset | undefined) {
+ 	return parserPreset.parserOpts;
+ }
+ 
++// Built-in formatter selected by `--format json`; serializes the whole lint report.
++const jsonFormatter: Formatter = (report) => JSON.stringify(report, null, 2);
++
+ function loadFormatter(config: QualifiedConfig, flags: CliFlags): Promise<Formatter> {
+ 	const moduleName = flags.format || config.formatter || "@commitlint/format";
++
++	if (moduleName === "json") {
++		return Promise.resolve(jsonFormatter);
++	}
++
+ 	const modulePath = resolveModulePath(moduleName, flags);
+ 
+ 	if (modulePath) {

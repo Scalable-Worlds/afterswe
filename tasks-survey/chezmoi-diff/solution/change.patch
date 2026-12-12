@@ -1,0 +1,209 @@
+diff --git a/assets/chezmoi.io/docs/reference/commands/diff.md b/assets/chezmoi.io/docs/reference/commands/diff.md
+index 48e26f8a..5af10f28 100644
+--- a/assets/chezmoi.io/docs/reference/commands/diff.md
++++ b/assets/chezmoi.io/docs/reference/commands/diff.md
+@@ -30,6 +30,13 @@ Pager to use for output.
+ Reverse the direction of the diff, i.e. show the changes to the target required
+ to match the destination.
+ 
++### `--summary`
++
++Show a concise list of create, modify, remove, rename, and script execution
++actions instead of file contents. This uses the built-in diff even when
++`diff.command` is configured. `--reverse` reverses file actions; scripts are
++still listed as executions.
++
+ ### `--script-contents`
+ 
+ Show script contents, defaults to `true`.
+@@ -60,5 +67,6 @@ Show script contents, defaults to `true`.
+ 
+ ```sh
+ chezmoi diff
++chezmoi diff --summary
+ chezmoi diff ~/.bashrc
+ ```
+diff --git a/internal/chezmoi/gitdiffsystem.go b/internal/chezmoi/gitdiffsystem.go
+index 113b2201..842035e4 100644
+--- a/internal/chezmoi/gitdiffsystem.go
++++ b/internal/chezmoi/gitdiffsystem.go
+@@ -2,6 +2,7 @@ package chezmoi
+ 
+ import (
+ 	"errors"
++	"fmt"
+ 	"io"
+ 	"io/fs"
+ 	"os/exec"
+@@ -20,6 +21,8 @@ import (
+ // diff.
+ type GitDiffSystem struct {
+ 	system         System
++	writer         io.Writer
++	summary        bool
+ 	dirAbsPath     AbsPath
+ 	filter         *EntryTypeFilter
+ 	removedEntries chezmoiset.Set[AbsPath]
+@@ -32,6 +35,7 @@ type GitDiffSystem struct {
+ // GitDiffSystemOptions are options for NewGitDiffSystem.
+ type GitDiffSystemOptions struct {
+ 	Color          bool
++	Summary        bool
+ 	Filter         *EntryTypeFilter
+ 	Reverse        bool
+ 	ScriptContents bool
+@@ -48,6 +52,8 @@ func NewGitDiffSystem(system System, w io.Writer, dirAbsPath AbsPath, options *G
+ 	}
+ 	return &GitDiffSystem{
+ 		system:         system,
++		writer:         w,
++		summary:        options.Summary,
+ 		dirAbsPath:     dirAbsPath,
+ 		filter:         options.Filter,
+ 		removedEntries: chezmoiset.New[AbsPath](),
+@@ -230,7 +236,11 @@ func (s *GitDiffSystem) Rename(oldPath, newPath AbsPath) error {
+ 		if s.reverse {
+ 			fromPath, toPath = toPath, fromPath
+ 		}
+-		if err := s.unifiedEncoder.Encode(&gitDiffPatch{
++		if s.summary {
++			if _, err := fmt.Fprintf(s.writer, "rename %s -> %s\n", fromPath, toPath); err != nil {
++				return err
++			}
++		} else if err := s.unifiedEncoder.Encode(&gitDiffPatch{
+ 			filePatches: []diff.FilePatch{
+ 				&gitDiffFilePatch{
+ 					from: &gitDiffFile{
+@@ -268,6 +278,12 @@ func (s *GitDiffSystem) RunScript(scriptName RelPath, dir AbsPath, data []byte,
+ 		bits |= EntryTypeAlways
+ 	}
+ 	if s.filter.IncludeEntryTypeBits(bits) {
++		if s.summary {
++			if _, err := fmt.Fprintf(s.writer, "run script %s\n", scriptName); err != nil {
++				return err
++			}
++			return s.system.RunScript(scriptName, dir, data, options)
++		}
+ 		fromData, toData := []byte(nil), data
+ 		fromMode, toMode := fs.FileMode(0), fs.FileMode(filemode.Executable)
+ 		if !s.scriptContents {
+@@ -372,6 +388,17 @@ func (s *GitDiffSystem) encodeDiff(absPath AbsPath, toData []byte, toMode fs.Fil
+ 		fromMode, toMode = toMode, fromMode
+ 	}
+ 
++	if s.summary {
++		action := "modify"
++		if fromMode == 0 {
++			action = "create"
++		} else if toMode == 0 {
++			action = "remove"
++		}
++		_, err := fmt.Fprintf(s.writer, "%s %s\n", action, s.trimPrefix(absPath))
++		return err
++	}
++
+ 	diffPatch, err := DiffPatch(s.trimPrefix(absPath), fromData, fromMode, toData, toMode)
+ 	if err != nil {
+ 		return err
+diff --git a/internal/cmd/config.go b/internal/cmd/config.go
+index 5cdf1294..cf0c4c77 100644
+--- a/internal/cmd/config.go
++++ b/internal/cmd/config.go
+@@ -1380,7 +1380,7 @@ func (c *Config) diffFile(
+ 	fromAbsPath chezmoi.AbsPath, fromData []byte, fromMode fs.FileMode,
+ 	toAbsPath chezmoi.AbsPath, toData []byte, toMode fs.FileMode,
+ ) error {
+-	if c.useBuiltinDiff || c.Diff.Command == "" {
++	if c.useBuiltinDiff || c.Diff.Command == "" || c.Diff.summary {
+ 		return c.builtinDiffFile(relPath, fromData, fromMode, toData, toMode)
+ 	}
+ 	return c.externalDiffFile(
+@@ -1931,6 +1931,7 @@ func (c *Config) marshal(dataFormat string, data any) error {
+ func (c *Config) newBuiltinDiffSystem(s chezmoi.System, w io.Writer, dirAbsPath chezmoi.AbsPath) *chezmoi.GitDiffSystem {
+ 	options := &chezmoi.GitDiffSystemOptions{
+ 		Color:          c.Color.Value(c.colorAutoFunc),
++		Summary:        c.Diff.summary,
+ 		Filter:         chezmoi.NewEntryTypeFilter(c.Diff.include.Bits(), c.Diff.Exclude.Bits()),
+ 		Reverse:        c.Diff.Reverse,
+ 		ScriptContents: c.Diff.ScriptContents,
+diff --git a/internal/cmd/diffcmd.go b/internal/cmd/diffcmd.go
+index 0c472db6..d40ae3dc 100644
+--- a/internal/cmd/diffcmd.go
++++ b/internal/cmd/diffcmd.go
+@@ -18,6 +18,7 @@ type diffCmdConfig struct {
+ 	init           bool
+ 	parentDirs     bool
+ 	recursive      bool
++	summary        bool
+ }
+ 
+ func (c *Config) newDiffCmd() *cobra.Command {
+@@ -45,6 +46,7 @@ func (c *Config) newDiffCmd() *cobra.Command {
+ 		BoolVarP(&c.Diff.parentDirs, "parent-dirs", "P", c.apply.parentDirs, "Print the diff of all parent directories")
+ 	diffCmd.Flags().BoolVarP(&c.Diff.recursive, "recursive", "r", c.Diff.recursive, "Recurse into subdirectories")
+ 	diffCmd.Flags().BoolVar(&c.Diff.Reverse, "reverse", c.Diff.Reverse, "Reverse the direction of the diff")
++	diffCmd.Flags().BoolVar(&c.Diff.summary, "summary", false, "Summarize the actions instead of showing file contents")
+ 	diffCmd.Flags().BoolVar(&c.Diff.ScriptContents, "script-contents", c.Diff.ScriptContents, "Show script contents")
+ 
+ 	return diffCmd
+diff --git a/internal/cmd/helps.gen.go b/internal/cmd/helps.gen.go
+index 2ee7129d..c31a79b1 100644
+--- a/internal/cmd/helps.gen.go
++++ b/internal/cmd/helps.gen.go
+@@ -271,6 +271,7 @@ var helps = map[string]*help{
+ 			"  {{ .Destination }} and {{ .Target }} will be appended automatically.",
+ 		example: "" +
+ 			"  chezmoi diff\n" +
++			"  chezmoi diff --summary\n" +
+ 			"  chezmoi diff ~/.bashrc",
+ 		longFlags: chezmoiset.New(
+ 			"exclude",
+@@ -281,6 +282,7 @@ var helps = map[string]*help{
+ 			"recursive",
+ 			"reverse",
+ 			"script-contents",
++			"summary",
+ 		),
+ 		shortFlags: chezmoiset.New(
+ 			"P",
+diff --git a/internal/cmd/testdata/scripts/diff.txtar b/internal/cmd/testdata/scripts/diff.txtar
+index 7be3b521..05ad38a6 100644
+--- a/internal/cmd/testdata/scripts/diff.txtar
++++ b/internal/cmd/testdata/scripts/diff.txtar
+@@ -10,6 +10,10 @@ exec chezmoi diff
+ 
+ # test that chezmoi diff generates a diff when a file is added to the source state
+ cp golden/dot_newfile $CHEZMOISOURCEDIR/dot_newfile
++exec chezmoi diff --summary
++stdout '^create \.newfile$'
++exec chezmoi diff --summary --reverse
++stdout '^remove \.newfile$'
+ exec chezmoi diff
+ [unix] cmp stdout golden/add-newfile-diff-unix.diff
+ [windows] cmp stdout golden/add-newfile-diff-windows.diff
+@@ -17,6 +21,8 @@ rm $CHEZMOISOURCEDIR/dot_newfile
+ 
+ # test that chezmoi diff generates a diff when a file is edited
+ edit $HOME/.file
++exec chezmoi diff --summary
++stdout '^modify \.file$'
+ exec chezmoi diff
+ [unix] cmp stdout golden/modify-file-diff-unix.diff
+ [windows] cmp stdout golden/modify-file-diff-windows.diff
+diff --git a/internal/cmd/testdata/scripts/script_unix.txtar b/internal/cmd/testdata/scripts/script_unix.txtar
+index 701271e5..70a4af16 100644
+--- a/internal/cmd/testdata/scripts/script_unix.txtar
++++ b/internal/cmd/testdata/scripts/script_unix.txtar
+@@ -4,6 +4,12 @@
+ exec chezmoi status
+ cmp stdout golden/status
+ 
++# test that the summary identifies the script as an execution
++exec chezmoi diff --summary
++stdout '^run script script.sh$'
++exec chezmoi diff --summary --exclude=scripts
++! stdout .
++
+ # test that chezmoi diff prints the script
+ exec chezmoi diff
+ cmp stdout golden/diff.diff

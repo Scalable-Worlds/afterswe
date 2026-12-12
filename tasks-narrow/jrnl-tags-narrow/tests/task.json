@@ -1,0 +1,7 @@
+{
+ "task": "jrnl-tags-narrow",
+ "project": "jrnl",
+ "command": "tags",
+ "request": "narrow",
+ "k": 1
+}

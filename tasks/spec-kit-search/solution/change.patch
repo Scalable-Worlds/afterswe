@@ -1,0 +1,87 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 741ce5d..a74c02f 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,12 @@ Recent changes to the Specify CLI and templates are documented here.
+ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+ 
++## [0.1.7] - 2026-12-08
++
++### Changed
++
++- **`specify extension search` output**: Results now render as a compact table (ID, version, description, top tags) with a verified marker, sorted by ID, instead of a multi-line block per extension. Author, downloads, stars and repository are no longer printed; use `specify extension info <id>` for details.
++
+ ## [0.1.6] - 2026-02-23
+ 
+ ### Fixed
+diff --git a/pyproject.toml b/pyproject.toml
+index 5f6a2eb..ff327ea 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -1,6 +1,6 @@
+ [project]
+ name = "specify-cli"
+-version = "0.1.6"
++version = "0.1.7"
+ description = "Specify CLI, part of GitHub Spec Kit. A tool to bootstrap your projects for Spec-Driven Development (SDD)."
+ requires-python = ">=3.11"
+ dependencies = [
+diff --git a/src/specify_cli/__init__.py b/src/specify_cli/__init__.py
+index 5651ac7..953d5a0 100644
+--- a/src/specify_cli/__init__.py
++++ b/src/specify_cli/__init__.py
+@@ -2005,34 +2005,25 @@ def extension_search(
+ 
+         console.print(f"\n[green]Found {len(results)} extension(s):[/green]\n")
+ 
+-        for ext in results:
+-            # Extension header
+-            verified_badge = " [green]✓ Verified[/green]" if ext.get("verified") else ""
+-            console.print(f"[bold]{ext['name']}[/bold] (v{ext['version']}){verified_badge}")
+-            console.print(f"  {ext['description']}")
+-
+-            # Metadata
+-            console.print(f"\n  [dim]Author:[/dim] {ext.get('author', 'Unknown')}")
+-            if ext.get('tags'):
+-                tags_str = ", ".join(ext['tags'])
+-                console.print(f"  [dim]Tags:[/dim] {tags_str}")
+-
+-            # Stats
+-            stats = []
+-            if ext.get('downloads') is not None:
+-                stats.append(f"Downloads: {ext['downloads']:,}")
+-            if ext.get('stars') is not None:
+-                stats.append(f"Stars: {ext['stars']}")
+-            if stats:
+-                console.print(f"  [dim]{' | '.join(stats)}[/dim]")
+-
+-            # Links
+-            if ext.get('repository'):
+-                console.print(f"  [dim]Repository:[/dim] {ext['repository']}")
+-
+-            # Install command
+-            console.print(f"\n  [cyan]Install:[/cyan] specify extension add {ext['id']}")
+-            console.print()
++        table = Table(box=None, padding=(0, 2), header_style="bold", show_edge=False)
++        table.add_column("ID", style="cyan", no_wrap=True)
++        table.add_column("Version", no_wrap=True)
++        table.add_column("Description", ratio=1)
++        table.add_column("Tags", style="dim")
++
++        for ext in sorted(results, key=lambda e: e["id"]):
++            badge = " [green]✓[/green]" if ext.get("verified") else ""
++            table.add_row(
++                f"{ext['id']}{badge}",
++                str(ext.get("version", "")),
++                ext.get("description", ""),
++                ", ".join(ext.get("tags", [])[:3]),
++            )
++
++        console.print(table)
++        console.print("\n[dim]✓ = verified[/dim]")
++        console.print("  [cyan]Details:[/cyan] specify extension info <id>")
++        console.print("  [cyan]Install:[/cyan] specify extension add <id>")
+ 
+     except ExtensionError as e:
+         console.print(f"\n[red]Error:[/red] {e}")

@@ -1,0 +1,135 @@
+diff --git a/src/kanban_tui/assets/SKILL.md b/src/kanban_tui/assets/SKILL.md
+index fef38ad..701388a 100644
+--- a/src/kanban_tui/assets/SKILL.md
++++ b/src/kanban_tui/assets/SKILL.md
+@@ -180,7 +180,7 @@ ktui task delete TASK_ID --no-confirm
+ ktui column list --json
+ ```
+ **Filters**: `--board BOARD_ID` to show columns for specific board
+-**Output**: `column_id`, `name`, `board_id`, `position`, `visible`
++**Output**: `column_id`, `name`, `board_id`, `position`, `visible`, `task_count` (tasks currently in the column)
+ 
+ **CLI Capabilities**:
+ - ✅ **Available**: `ktui column list` (read-only query)
+diff --git a/src/kanban_tui/cli/column_commands.py b/src/kanban_tui/cli/column_commands.py
+index 3f3a8d5..7d63a8d 100644
+--- a/src/kanban_tui/cli/column_commands.py
++++ b/src/kanban_tui/cli/column_commands.py
+@@ -1,5 +1,7 @@
+ """CLI commands for kanban-tui column management"""
+ 
++from collections import Counter
++
+ import click
+ from pydantic import TypeAdapter
+ 
+@@ -9,6 +11,10 @@ from kanban_tui.config import Backends
+ from kanban_tui.utils import print_to_console
+ 
+ 
++class ColumnSummary(Column):
++    task_count: int = 0
++
++
+ @click.group()
+ @click.pass_obj
+ def column(app: KanbanTui):
+@@ -41,7 +47,7 @@ def column(app: KanbanTui):
+ )
+ def list_columns(app: KanbanTui, json: bool, board: None | int):
+     """
+-    List all columns on active board, agents should prefer --json flag
++    List columns with their task counts, agents should prefer --json flag
+     """
+     boards = app.backend.get_boards()
+     if not boards:
+@@ -51,13 +57,28 @@ def list_columns(app: KanbanTui, json: bool, board: None | int):
+     columns = app.backend.get_columns(board_id=board)
+     if not columns:
+         print_to_console(f"There is no board with board_id = {board}.")
++        return
++
++    board_id = columns[0].board_id
++    task_counts = Counter(
++        task.column for task in app.backend.get_tasks_by_board(board_id)
++    )
++    summaries = [
++        ColumnSummary(**column.model_dump(), task_count=task_counts[column.column_id])
++        for column in columns
++    ]
+ 
+     if json:
+-        column_list = TypeAdapter(list[Column])
+-        json_str = column_list.dump_json(columns, indent=4, exclude_none=True).decode(
++        column_list = TypeAdapter(list[ColumnSummary])
++        json_str = column_list.dump_json(summaries, indent=4, exclude_none=True).decode(
+             "utf-8"
+         )
+         print_to_console(json_str)
+     else:
+-        for column in columns:
+-            print_to_console(column)
++        total = sum(c.task_count for c in summaries)
++        print_to_console(f"Board {board_id}: {total} task(s)")
++        for c in summaries:
++            hidden = "" if c.visible else " (hidden)"
++            print_to_console(
++                f"{c.position}. {c.name} (id {c.column_id}): {c.task_count} task(s){hidden}"
++            )
+diff --git a/tests/cli/test_column_commands.py b/tests/cli/test_column_commands.py
+index 7ceebdf..fa107d4 100644
+--- a/tests/cli/test_column_commands.py
++++ b/tests/cli/test_column_commands.py
+@@ -3,10 +3,11 @@ from click.testing import CliRunner
+ from kanban_tui.cli import cli
+ from kanban_tui.config import Backends
+ 
+-COLUMN_OUTPUT = """Column(column_id=1, name='Ready', visible=True, position=1, board_id=1)
+-Column(column_id=2, name='Doing', visible=True, position=2, board_id=1)
+-Column(column_id=3, name='Done', visible=True, position=3, board_id=1)
+-Column(column_id=4, name='Archive', visible=False, position=4, board_id=1)
++COLUMN_OUTPUT = """Board 1: 5 task(s)
++1. Ready (id 1): 3 task(s)
++2. Doing (id 2): 1 task(s)
++3. Done (id 3): 1 task(s)
++4. Archive (id 4): 0 task(s) (hidden)
+ """
+ 
+ COLUMN_OUTPUT_JSON = """[
+@@ -15,28 +16,32 @@ COLUMN_OUTPUT_JSON = """[
+         "name": "Ready",
+         "visible": true,
+         "position": 1,
+-        "board_id": 1
++        "board_id": 1,
++        "task_count": 3
+     },
+     {
+         "column_id": 2,
+         "name": "Doing",
+         "visible": true,
+         "position": 2,
+-        "board_id": 1
++        "board_id": 1,
++        "task_count": 1
+     },
+     {
+         "column_id": 3,
+         "name": "Done",
+         "visible": true,
+         "position": 3,
+-        "board_id": 1
++        "board_id": 1,
++        "task_count": 1
+     },
+     {
+         "column_id": 4,
+         "name": "Archive",
+         "visible": false,
+         "position": 4,
+-        "board_id": 1
++        "board_id": 1,
++        "task_count": 0
+     }
+ ]
+ """

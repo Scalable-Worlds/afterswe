@@ -1,0 +1,94 @@
+diff --git a/crates/prek/src/cli/validate.rs b/crates/prek/src/cli/validate.rs
+index d5fece91..8ec8b157 100644
+--- a/crates/prek/src/cli/validate.rs
++++ b/crates/prek/src/cli/validate.rs
+@@ -13,6 +13,7 @@ use crate::warn_user;
+ 
+ pub(crate) fn validate_configs(configs: Vec<PathBuf>, printer: Printer) -> Result<ExitStatus> {
+     let mut status = ExitStatus::Success;
++    let config_count = configs.len();
+ 
+     if configs.is_empty() {
+         warn_user!("No configs to check");
+@@ -35,10 +36,13 @@ pub(crate) fn validate_configs(configs: Vec<PathBuf>, printer: Printer) -> Resul
+     }
+ 
+     if status == ExitStatus::Success {
++        let file_word = if config_count == 1 { "file" } else { "files" };
+         writeln!(
+             printer.stderr(),
+-            "{}: All configs are valid",
+-            "success".green().bold()
++            "{}: All configs are valid ({} config {} checked)",
++            "success".green().bold(),
++            config_count,
++            file_word
+         )?;
+     }
+ 
+diff --git a/crates/prek/tests/validate.rs b/crates/prek/tests/validate.rs
+index 8edf5d12..de867157 100644
+--- a/crates/prek/tests/validate.rs
++++ b/crates/prek/tests/validate.rs
+@@ -34,7 +34,7 @@ fn validate_config() {
+     ----- stdout -----
+ 
+     ----- stderr -----
+-    success: All configs are valid
++    success: All configs are valid (1 config file checked)
+     ");
+ 
+     context.write_file(
+@@ -82,7 +82,7 @@ fn mutable_revision_warning_has_actionable_guidance() {
+     `prek` does not automatically detect changes to these references after the first install.
+     Use a tag or commit SHA for each `rev`, or run `prek update` to select the latest eligible tag.
+     See https://prek.j178.dev/reference/configuration/#rev for details.
+-    success: All configs are valid
++    success: All configs are valid (1 config file checked)
+     ");
+ }
+ 
+@@ -104,7 +104,7 @@ fn invalid_config_error() {
+     ----- stdout -----
+ 
+     ----- stderr -----
+-    success: All configs are valid
++    success: All configs are valid (1 config file checked)
+     ");
+ 
+     context.write_config(indoc::indoc! {r"
+@@ -215,7 +215,7 @@ fn duplicate_and_unused_priority_aliases_are_valid() {
+     ----- stdout -----
+ 
+     ----- stderr -----
+-    success: All configs are valid
++    success: All configs are valid (1 config file checked)
+     ");
+ }
+ 
+@@ -313,7 +313,7 @@ fn unexpected_keys_warning() {
+ 
+     ----- stderr -----
+     warning: Ignored unexpected keys in `.pre-commit-config.yaml`: `another_unknown`, `unexpected_top_level_key`, `repos[0].unexpected_repo_key`
+-    success: All configs are valid
++    success: All configs are valid (1 config file checked)
+     ");
+ 
+     context.write_config(indoc::indoc! {r"
+@@ -348,7 +348,7 @@ fn unexpected_keys_warning() {
+       - `repos[0].hooks[0].unexpected_hook_key_2`
+       - `repos[0].hooks[0].unexpected_hook_key_3`
+       - `repos[0].hooks[0].unexpected_hook_key_4`
+-    success: All configs are valid
++    success: All configs are valid (1 config file checked)
+     ");
+ 
+     context.write_config(indoc::indoc! {r"
+@@ -371,6 +371,6 @@ fn unexpected_keys_warning() {
+     ----- stdout -----
+ 
+     ----- stderr -----
+-    success: All configs are valid
++    success: All configs are valid (1 config file checked)
+     ");
+ }

@@ -1,0 +1,7 @@
+{
+ "task": "just-dryrun-narrow",
+ "project": "just",
+ "command": "dryrun",
+ "request": "narrow",
+ "k": 1
+}

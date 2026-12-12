@@ -1,0 +1,7 @@
+{
+ "task": "chezmoi-diff-narrow",
+ "project": "chezmoi",
+ "command": "diff",
+ "request": "narrow",
+ "k": 1
+}

@@ -1,0 +1,7 @@
+{
+ "task": "beads-show-narrow",
+ "project": "beads",
+ "command": "show",
+ "request": "narrow",
+ "k": 1
+}

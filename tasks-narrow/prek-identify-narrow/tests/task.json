@@ -1,0 +1,7 @@
+{
+ "task": "prek-identify-narrow",
+ "project": "prek",
+ "command": "identify",
+ "request": "narrow",
+ "k": 1
+}

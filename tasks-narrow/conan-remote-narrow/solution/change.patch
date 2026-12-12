@@ -1,0 +1,36 @@
+diff --git a/conan/cli/commands/remote.py b/conan/cli/commands/remote.py
+index 8cd437110..e632c6f0f 100644
+--- a/conan/cli/commands/remote.py
++++ b/conan/cli/commands/remote.py
+@@ -14,7 +14,8 @@ from conans.client.rest.remote_credentials import RemoteCredentials
+ 
+ 
+ def formatter_remote_list_json(remotes):
+-    info = [{"name": r.name, "url": r.url, "verify_ssl": r.verify_ssl, "enabled": not r.disabled}
++    info = [{"name": r.name, "url": r.url, "verify_ssl": r.verify_ssl, "enabled": not r.disabled,
++             "user_name": getattr(r, "user_name", None)}
+             for r in remotes]
+     cli_out_write(json.dumps(info, indent=4))
+ 
+@@ -22,6 +23,9 @@ def formatter_remote_list_json(remotes):
+ def print_remote_list(remotes):
+     for r in remotes:
+         output_str = str(r)
++        user_name = getattr(r, "user_name", None)
++        if user_name:
++            output_str += f" (user: {user_name})"
+         cli_out_write(output_str)
+ 
+ 
+@@ -59,7 +63,10 @@ def remote_list(conan_api: ConanAPI, parser, subparser, *args):
+     List current remotes.
+     """
+     parser.parse_args(*args)
+-    return conan_api.remotes.list(only_enabled=False)
++    remotes = conan_api.remotes.list(only_enabled=False)
++    for r in remotes:
++        r.user_name = conan_api.remotes.user_info(r)["user_name"]
++    return remotes
+ 
+ 
+ @conan_subcommand()

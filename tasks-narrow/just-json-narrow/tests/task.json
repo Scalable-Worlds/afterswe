@@ -1,0 +1,7 @@
+{
+ "task": "just-json-narrow",
+ "project": "just",
+ "command": "json",
+ "request": "narrow",
+ "k": 1
+}

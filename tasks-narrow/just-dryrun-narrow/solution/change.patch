@@ -1,0 +1,13 @@
+diff --git a/src/justfile.rs b/src/justfile.rs
+index 2998bc7..7b4b12c 100644
+--- a/src/justfile.rs
++++ b/src/justfile.rs
+@@ -544,7 +544,7 @@ impl<'src> Justfile<'src> {
+       &scope,
+     );
+ 
+-    if !config.yes && !recipe.confirm(&mut evaluator)? {
++    if !config.yes && !config.dry_run && !recipe.confirm(&mut evaluator)? {
+       return Err(Error::NotConfirmed {
+         recipe: recipe.name(),
+       });

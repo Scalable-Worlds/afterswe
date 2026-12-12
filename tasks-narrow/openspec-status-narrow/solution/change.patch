@@ -1,0 +1,65 @@
+diff --git a/src/commands/workflow/status.ts b/src/commands/workflow/status.ts
+index c8eba1a..f76b96e 100644
+--- a/src/commands/workflow/status.ts
++++ b/src/commands/workflow/status.ts
+@@ -27,6 +27,7 @@ import {
+   findNestedChanges,
+ } from '../../utils/nested-change.js';
+ import type { StoreDiagnostic } from '../../core/store/errors.js';
++import { getTaskProgressForChange, type TaskProgress } from '../../utils/task-progress.js';
+ import {
+   validateChangeExists,
+   validateSchemaExists,
+@@ -186,16 +187,21 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
+           return;
+         }
+ 
+-        entries.forEach((entry, index) => {
++        for (const [index, entry] of entries.entries()) {
+           if (index > 0) {
+             console.log();
+           }
+           if ('artifacts' in entry) {
+-            printStatusText(entry, storeOptions);
++            const taskProgress = await getTaskProgressForChange(
++              root.changesDir,
++              entry.changeName,
++              projectRoot
++            );
++            printStatusText(entry, { ...storeOptions, taskProgress });
+           } else {
+             console.log(chalk.red(`✗ ${entry.changeName}: ${entry.status[0]?.message}`));
+           }
+-        });
++        }
+         // A partial load is still a failed command in both output modes;
+         // JSON callers can parse the complete envelope independently of
+         // the process exit code.
+@@ -236,7 +242,8 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
+       return;
+     }
+ 
+-    printStatusText(status, storeOptions);
++    const taskProgress = await getTaskProgressForChange(root.changesDir, changeName, projectRoot);
++    printStatusText(status, { ...storeOptions, taskProgress });
+   } catch (error) {
+     spinner?.stop();
+     throw error;
+@@ -246,6 +253,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
+ export interface PrintStatusTextOptions {
+   /** Selected store id, so the printed command carries `--store`. */
+   storeId?: string;
++  taskProgress?: TaskProgress;
+ }
+ 
+ export function printStatusText(status: ChangeStatus, options: PrintStatusTextOptions = {}): void {
+@@ -265,6 +273,9 @@ export function printStatusText(status: ChangeStatus, options: PrintStatusTextOp
+   }
+   const skippedSuffix = skippedCount > 0 ? ` (${skippedCount} skipped)` : '';
+   console.log(`Progress: ${doneCount}/${total} artifacts complete${skippedSuffix}`);
++  if (options.taskProgress) {
++    console.log(`Tasks: ${options.taskProgress.completed}/${options.taskProgress.total} complete`);
++  }
+   console.log();
+ 
+   for (const artifact of status.artifacts) {

@@ -1,0 +1,7 @@
+{
+ "task": "papis-tag",
+ "project": "papis",
+ "command": "tag",
+ "request": "open",
+ "k": 1
+}

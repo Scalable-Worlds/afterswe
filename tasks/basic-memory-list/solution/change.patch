@@ -1,0 +1,13 @@
+diff --git a/src/basic_memory/cli/commands/project.py b/src/basic_memory/cli/commands/project.py
+index d9fac5d..d253c50 100644
+--- a/src/basic_memory/cli/commands/project.py
++++ b/src/basic_memory/cli/commands/project.py
+@@ -53,7 +53,7 @@ def list_projects() -> None:
+         table.add_column("Path", style="green")
+         table.add_column("Default", style="magenta")
+ 
+-        for project in result.projects:
++        for project in sorted(result.projects, key=lambda p: p.name.lower()):
+             is_default = "✓" if project.is_default else ""
+             table.add_row(project.name, format_path(project.path), is_default)
+ 

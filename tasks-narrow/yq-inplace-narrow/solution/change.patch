@@ -1,0 +1,56 @@
+diff --git a/cmd/evaluate_sequence_command.go b/cmd/evaluate_sequence_command.go
+index 8bba767..c92f51f 100644
+--- a/cmd/evaluate_sequence_command.go
++++ b/cmd/evaluate_sequence_command.go
+@@ -84,8 +84,9 @@ func evaluateSequence(cmd *cobra.Command, args []string) (cmdError error) {
+ 		// need to indirectly call the function so  that completedSuccessfully is
+ 		// passed when we finish execution as opposed to now
+ 		defer func() {
++			finishErr := writeInPlaceHandler.FinishWriteInPlace(completedSuccessfully)
+ 			if cmdError == nil {
+-				cmdError = writeInPlaceHandler.FinishWriteInPlace(completedSuccessfully)
++				cmdError = finishErr
+ 			}
+ 		}()
+ 	}
+diff --git a/pkg/yqlib/write_in_place_handler.go b/pkg/yqlib/write_in_place_handler.go
+index 83d4213..61373bc 100644
+--- a/pkg/yqlib/write_in_place_handler.go
++++ b/pkg/yqlib/write_in_place_handler.go
+@@ -12,14 +12,25 @@ type writeInPlaceHandler interface {
+ type writeInPlaceHandlerImpl struct {
+ 	inputFilename string
+ 	tempFile      *os.File
++	createdInput  bool
+ }
+ 
+ func NewWriteInPlaceHandler(inputFile string) writeInPlaceHandler {
+ 
+-	return &writeInPlaceHandlerImpl{inputFile, nil}
++	return &writeInPlaceHandlerImpl{inputFile, nil, false}
+ }
+ 
+ func (w *writeInPlaceHandlerImpl) CreateTempFile() (*os.File, error) {
++	// create the target file if it doesn't exist yet, so it can be read (as empty) and then written to.
++	if _, statErr := os.Stat(w.inputFilename); os.IsNotExist(statErr) {
++		newFile, createErr := os.OpenFile(w.inputFilename, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644) // #nosec
++		if createErr != nil {
++			return nil, createErr
++		}
++		safelyCloseFile(newFile)
++		w.createdInput = true
++	}
++
+ 	file, err := createTempFile()
+ 
+ 	if err != nil {
+@@ -51,6 +62,9 @@ func (w *writeInPlaceHandlerImpl) FinishWriteInPlace(evaluatedSuccessfully bool)
+ 		return tryRenameFile(w.tempFile.Name(), w.inputFilename)
+ 	}
+ 	tryRemoveTempFile(w.tempFile.Name())
++	if w.createdInput {
++		tryRemoveTempFile(w.inputFilename)
++	}
+ 
+ 	return nil
+ }

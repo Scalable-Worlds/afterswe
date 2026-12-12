@@ -1,0 +1,7 @@
+{
+ "task": "dotbins-readme-narrow",
+ "project": "dotbins",
+ "command": "readme",
+ "request": "narrow",
+ "k": 1
+}

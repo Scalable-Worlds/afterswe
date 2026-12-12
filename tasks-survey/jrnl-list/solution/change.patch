@@ -1,0 +1,55 @@
+diff --git a/docs/usage.md b/docs/usage.md
+index 7aaed7c..8306e31 100644
+--- a/docs/usage.md
++++ b/docs/usage.md
+@@ -275,4 +275,6 @@ jrnl --list
+ ```
+ 
+ The journals displayed correspond to those specified in the `jrnl`
+-[configuration file](./reference-config-file.md#journals).
++[configuration file](./reference-config-file.md#journals). The journal named
++`default` is marked so you can see which journal jrnl uses when you don't name
++one explicitly.
+diff --git a/jrnl/output.py b/jrnl/output.py
+index 48487d4..51e8a50 100644
+--- a/jrnl/output.py
++++ b/jrnl/output.py
+@@ -48,11 +48,13 @@ def journal_list_to_yaml(journal_list: dict) -> str:
+ 
+ def journal_list_to_stdout(journal_list: dict) -> str:
+     result = f"Journals defined in config ({journal_list['config_path']})\n"
+-    ml = min(max(len(k) for k in journal_list["journals"]), 20)
++    journals = journal_list["journals"]
++    ml = min(max((len(k) for k in journals), default=0), 20)
++    default_journal = journal_list.get("default_journal")
+     for journal, cfg in journal_list["journals"].items():
+-        result += " * {:{}} -> {}\n".format(
+-            journal, ml, cfg["journal"] if isinstance(cfg, dict) else cfg
+-        )
++        path = cfg["journal"] if isinstance(cfg, dict) else cfg
++        marker = " (default)" if journal == default_journal else ""
++        result += f" * {journal:{ml}}{marker} -> {path}\n"
+     return result
+ 
+ 
+@@ -71,6 +73,7 @@ def list_journals(configuration: dict, format: str | None = None) -> str:
+     elif format == "yaml":
+         return journal_list_to_yaml(journal_list)
+     else:
++        journal_list["default_journal"] = configuration.get("default_journal", "default")
+         return journal_list_to_stdout(journal_list)
+ 
+ 
+diff --git a/tests/bdd/features/format.feature b/tests/bdd/features/format.feature
+index 9c6b496..9265024 100644
+--- a/tests/bdd/features/format.feature
++++ b/tests/bdd/features/format.feature
+@@ -640,7 +640,7 @@ Feature: Custom formats
+         Then the output should match
+             """
+             Journals defined in config \(.+basic_onefile\.yaml\)
+-             \* default -> features/journals/basic_onefile\.journal
++             \* default \(default\) -> features/journals/basic_onefile\.journal
+             """
+         When we run "jrnl --list --format json"
+         Then the output should match

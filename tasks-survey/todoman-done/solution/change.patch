@@ -1,0 +1,16 @@
+diff --git a/todoman/cli.py b/todoman/cli.py
+index 5d7a44f..a01813f 100644
+--- a/todoman/cli.py
++++ b/todoman/cli.py
+@@ -570,6 +570,11 @@ def done(ctx: AppContext, todos: list[Todo]) -> None:
+         ctx.db.save(todo)
+         click.echo(ctx.formatter.detailed(todo))
+ 
++    if ctx.formatter_class != formatters.PorcelainFormatter:
++        remaining = sum(1 for _ in ctx.db.todos())
++        noun = "task" if remaining == 1 else "tasks"
++        click.echo(f"{remaining} {noun} remaining.")
++
+ 
+ @cli.command()
+ @pass_ctx

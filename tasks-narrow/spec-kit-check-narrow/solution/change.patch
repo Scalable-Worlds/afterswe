@@ -1,0 +1,44 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 741ce5d..90b6017 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,12 @@ Recent changes to the Specify CLI and templates are documented here.
+ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+ 
++## [0.1.7] - 2026-12-09
++
++### Added
++
++- **Missing Tools Summary in `specify check`**: The command now ends with a final line listing the names of all tools that were not found on the system (e.g. `Missing tools: gemini, claude`), so missing tools no longer have to be spotted among the mixed found/not-found results
++
+ ## [0.1.6] - 2026-02-23
+ 
+ ### Fixed
+diff --git a/pyproject.toml b/pyproject.toml
+index 5f6a2eb..ff327ea 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -1,6 +1,6 @@
+ [project]
+ name = "specify-cli"
+-version = "0.1.6"
++version = "0.1.7"
+ description = "Specify CLI, part of GitHub Spec Kit. A tool to bootstrap your projects for Spec-Driven Development (SDD)."
+ requires-python = ">=3.11"
+ dependencies = [
+diff --git a/src/specify_cli/__init__.py b/src/specify_cli/__init__.py
+index 5651ac7..af584b8 100644
+--- a/src/specify_cli/__init__.py
++++ b/src/specify_cli/__init__.py
+@@ -1631,6 +1631,10 @@ def check():
+     if not any(agent_results.values()):
+         console.print("[dim]Tip: Install an AI assistant for the best experience[/dim]")
+ 
++    missing_tools = [step["key"] for step in tracker.steps if step["status"] == "error"]
++    if missing_tools:
++        console.print(f"[red]Missing tools:[/red] {', '.join(missing_tools)}")
++
+ @app.command()
+ def version():
+     """Display version and system information."""

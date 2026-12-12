@@ -1,0 +1,48 @@
+diff --git a/src/recipe_signature.rs b/src/recipe_signature.rs
+index 5572816..d40b06e 100644
+--- a/src/recipe_signature.rs
++++ b/src/recipe_signature.rs
+@@ -17,6 +17,9 @@ impl ColorDisplay for RecipeSignature<'_> {
+       }
+       write!(f, " {}", parameter.color_display(color))?;
+     }
++    if self.recipe.attributes.get(AttributeKind::Confirm).is_some() {
++      write!(f, " {}", color.warning().paint("[confirm]"))?;
++    }
+     Ok(())
+   }
+ }
+diff --git a/tests/list.rs b/tests/list.rs
+index 6d12fca..89c146a 100644
+--- a/tests/list.rs
++++ b/tests/list.rs
+@@ -642,3 +642,29 @@ fn empty_doc_attributes_are_ignored() {
+     )
+     .success();
+ }
++
++#[test]
++fn list_shows_confirm_attribute() {
++  Test::new()
++    .justfile(
++      "
++        [confirm]
++        deploy env:
++
++        [confirm('really?')]
++        wipe:
++
++        build:
++      ",
++    )
++    .args(["--list"])
++    .stdout(
++      "
++        Available recipes:
++            build
++            deploy env [confirm]
++            wipe [confirm]
++      ",
++    )
++    .success();
++}

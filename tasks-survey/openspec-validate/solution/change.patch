@@ -1,0 +1,50 @@
+diff --git a/src/commands/validate.ts b/src/commands/validate.ts
+index 37d5269..5916bd4 100644
+--- a/src/commands/validate.ts
++++ b/src/commands/validate.ts
+@@ -611,15 +611,31 @@ export class ValidateCommand {
+       const out = { items: results, summary, version: '1.0', root: toRootOutput(root) };
+       console.log(JSON.stringify(out, null, 2));
+     } else {
+-      for (const res of results) {
++      // Passing items first (one line each), then failures with the most
++      // errors last, so the worst offenders sit right above the totals line
++      // instead of being scrolled off by the passing items.
++      const countLevel = (r: BulkItemResult, level: string) => r.issues.filter(i => i.level === level).length;
++      const ordered = [...results].sort((a, b) =>
++        Number(b.valid) - Number(a.valid) ||
++        countLevel(a, 'ERROR') - countLevel(b, 'ERROR') ||
++        a.id.localeCompare(b.id));
++      for (const res of ordered) {
+         if (res.valid) console.log(`✓ ${res.type}/${res.id}`);
+-        else console.error(`✗ ${res.type}/${res.id}`);
+-        for (const issue of res.issues) {
++        else console.error(`✗ ${res.type}/${res.id} (${countLevel(res, 'ERROR')} errors, ${countLevel(res, 'WARNING')} warnings)`);
++        const issues = [...res.issues].sort((a, b) => levelRank(a.level) - levelRank(b.level));
++        for (const issue of issues) {
+           const prefix = issue.level === 'ERROR' ? '✗' : issue.level === 'WARNING' ? '⚠' : 'ℹ';
+           console.error(`  ${prefix} [${issue.level}] ${issue.path}: ${issue.message}`);
+         }
+       }
+       console.log(`Totals: ${summary.totals.passed} passed, ${summary.totals.failed} failed (${summary.totals.items} items)`);
++      const allIssues = results.flatMap(r => r.issues);
++      if (allIssues.length > 0) {
++        const n = (l: string) => allIssues.filter(i => i.level === l).length;
++        console.log(`Issues: ${n('ERROR')} errors, ${n('WARNING')} warnings, ${n('INFO')} info`);
++        const worst = results.filter(r => !r.valid).sort((a, b) => countLevel(b, 'ERROR') - countLevel(a, 'ERROR') || a.id.localeCompare(b.id)).slice(0, 3);
++        if (worst.length > 1) console.log(`Fix first: ${worst.map(r => `${r.type}/${r.id} (${countLevel(r, 'ERROR')})`).join(', ')}`);
++      }
+       this.printBulkDetails(results, root);
+     }
+ 
+@@ -761,6 +777,10 @@ export class ValidateCommand {
+   }
+ }
+ 
++function levelRank(level: string): number {
++  return level === 'ERROR' ? 0 : level === 'WARNING' ? 1 : 2;
++}
++
+ function summarizeType(results: BulkItemResult[], type: BulkItemType) {
+   const filtered = results.filter(r => r.type === type);
+   const items = filtered.length;

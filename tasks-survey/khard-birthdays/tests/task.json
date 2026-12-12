@@ -1,0 +1,7 @@
+{
+ "task": "khard-birthdays",
+ "project": "khard",
+ "command": "birthdays",
+ "request": "open",
+ "k": 1
+}

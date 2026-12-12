@@ -1,0 +1,6 @@
+/jobs/
+/trials/
+.harbor/
+__pycache__/
+*.pyc
+.DS_Store

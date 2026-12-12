@@ -1,0 +1,23 @@
+colors:
+  body: none
+  date: none
+  tags: none
+  title: none
+default_hour: 9
+default_minute: 0
+editor: ''
+encrypt: false
+highlight: true
+indent_character: '|'
+journals:
+  default:
+    journal: ~/.local/share/jrnl/journal.txt
+  work:
+    journal: ~/.local/share/jrnl/work.txt
+    linewrap: 60
+  book-club-reading-notes: ~/.local/share/jrnl/book-club.txt
+linewrap: 79
+tagsymbols: '#@'
+template: false
+timeformat: '%Y-%m-%d %H:%M'
+version: '4.6'

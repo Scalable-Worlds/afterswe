@@ -1,0 +1,13 @@
+diff --git a/papis/exporters/csv.py b/papis/exporters/csv.py
+index 292984d6..d7563620 100644
+--- a/papis/exporters/csv.py
++++ b/papis/exporters/csv.py
+@@ -34,7 +34,7 @@ def exporter(documents: list[Document]) -> str:
+     keys = papis.config.getlist("exporter-csv-keys")
+     if not keys:
+         from papis.bibtex import bibtex_keys
+-        keys = list(bibtex_keys)
++        keys = sorted(bibtex_keys)
+ 
+     keys.extend(papis.config.getlist("exporter-csv-keys-extend"))
+ 

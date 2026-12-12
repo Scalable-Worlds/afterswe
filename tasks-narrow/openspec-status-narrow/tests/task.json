@@ -1,0 +1,7 @@
+{
+ "task": "openspec-status-narrow",
+ "project": "openspec",
+ "command": "status",
+ "request": "narrow",
+ "k": 1
+}

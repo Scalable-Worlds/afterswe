@@ -1,0 +1,7 @@
+{
+ "task": "dotbins-version",
+ "project": "dotbins",
+ "command": "version",
+ "request": "open",
+ "k": 1
+}

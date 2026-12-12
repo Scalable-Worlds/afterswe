@@ -1,0 +1,28 @@
+diff --git a/papis/exporters/csv.py b/papis/exporters/csv.py
+index 292984d6..a32b4d48 100644
+--- a/papis/exporters/csv.py
++++ b/papis/exporters/csv.py
+@@ -34,7 +34,9 @@ def exporter(documents: list[Document]) -> str:
+     keys = papis.config.getlist("exporter-csv-keys")
+     if not keys:
+         from papis.bibtex import bibtex_keys
+-        keys = list(bibtex_keys)
++        # A spreadsheet export should include Papis' library-level metadata as
++        # well as the fields commonly understood by bibliographic software.
++        keys = list(bibtex_keys) + ["ref", "tags", "files", "_papis_local_folder"]
+ 
+     keys.extend(papis.config.getlist("exporter-csv-keys-extend"))
+ 
+@@ -75,8 +77,11 @@ def exporter(documents: list[Document]) -> str:
+                 value = doc.get(key)
+                 if value is None:
+                     value = ""
+-                if isinstance(value, list):
++                if isinstance(value, (list, tuple, set)):
+                     value = "; ".join(str(item) for item in value)
++                elif isinstance(value, dict):
++                    import json
++                    value = json.dumps(value, ensure_ascii=False, sort_keys=True)
+                 else:
+                     value = str(value)
+ 

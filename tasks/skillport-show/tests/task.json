@@ -1,0 +1,7 @@
+{
+ "task": "skillport-show",
+ "project": "skillport",
+ "command": "show",
+ "request": "open",
+ "k": 1
+}

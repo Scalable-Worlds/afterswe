@@ -1,0 +1,7 @@
+{
+ "task": "go-task-json-narrow",
+ "project": "go-task",
+ "command": "json",
+ "request": "narrow",
+ "k": 1
+}

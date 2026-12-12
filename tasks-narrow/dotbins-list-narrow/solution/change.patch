@@ -1,0 +1,13 @@
+diff --git a/dotbins/cli.py b/dotbins/cli.py
+index eacd9b9..af9dbb4 100644
+--- a/dotbins/cli.py
++++ b/dotbins/cli.py
+@@ -19,7 +19,7 @@ def _list_tools(config: Config) -> None:
+     Prints each tool name along with its GitHub repository.
+     """
+     log("Available tools:", "info", "🔧")
+-    for tool, tool_config in config.tools.items():
++    for tool, tool_config in sorted(config.tools.items()):
+         log(f"  {tool} (from {tool_config.repo})", "success")
+ 
+ 

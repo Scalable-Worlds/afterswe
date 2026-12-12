@@ -1,0 +1,64 @@
+diff --git a/papis/commands/tag.py b/papis/commands/tag.py
+index 675020fb..5bcfec96 100644
+--- a/papis/commands/tag.py
++++ b/papis/commands/tag.py
+@@ -49,6 +49,10 @@ Examples
+   This adds TAG1 to all documents matching the QUERY rather than opening the
+   picker to let you choose one.
+ 
++- Use ``--list`` to show each tag and the number of matching documents that
++  use it. For example, ``papis tag --list`` inventories the library, while
++  ``papis tag --list 'author:einstein'`` limits the inventory to a query.
++
+ Command-line interface
+ ^^^^^^^^^^^^^^^^^^^^^^
+ 
+@@ -58,6 +62,7 @@ Command-line interface
+ """
+ from __future__ import annotations
+ 
++from collections import Counter
+ from typing import TYPE_CHECKING
+ 
+ import click
+@@ -75,6 +80,8 @@ logger = papis.logging.get_logger(__name__)
+ @click.command("tag", cls=_OrderedCommand)
+ @click.help_option("--help", "-h")
+ @papis.cli.git_option()
++@click.option("--list", "list_tags", is_flag=True,
++              help="List tags and the number of documents using each tag.")
+ @papis.cli.bool_flag(
+     "-d", "--drop",
+     help="Drop all tags.",
+@@ -111,6 +118,7 @@ logger = papis.logging.get_logger(__name__)
+ def cli(
+     ctx: click.Context,
+     git: bool,
++    list_tags: bool,
+     drop: bool,
+     to_append: list[AnyString],
+     to_remove: list[AnyString],
+@@ -126,6 +134,23 @@ def cli(
+     Change a document's tags.
+     """
+ 
++    # Listing is an inventory operation, so inspect every match without
++    # launching the interactive document picker.
++    if list_tags:
++        documents = papis.cli.handle_doc_folder_query_sort(
++            query, doc_folder, sort_field, sort_reverse
++        )
++        counts: Counter[str] = Counter()
++        from papis.web.tags import ensure_tags_list
++        for document in documents:
++            tags = document.get("tags", [])
++            if isinstance(tags, (list, str)):
++                counts.update(tag for tag in ensure_tags_list(tags) if tag)
++        for tag, count in sorted(
++                counts.items(), key=lambda item: (item[0].casefold(), item[0])):
++            click.echo(f"{count:>6}  {tag}")
++        return
++
+     # retrieve documents
+     documents = papis.cli.handle_doc_folder_query_all_sort(
+         query, doc_folder, sort_field, sort_reverse, _all

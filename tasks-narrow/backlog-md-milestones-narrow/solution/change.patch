@@ -1,0 +1,13 @@
+diff --git a/src/cli.ts b/src/cli.ts
+index 3025053..c59fc47 100644
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -4425,7 +4425,7 @@ addListWindowOptions(milestoneListCommand)
+ 				(candidate) => milestoneKey(candidate.id) === milestoneKey(id),
+ 			);
+ 			const dueDate = milestone?.dueDate ? `, due ${formatUtcDateForDisplay(milestone.dueDate)}` : "";
+-			return `  ${id}: ${label} (${bucket.doneCount}/${bucket.total} done${dueDate})`;
++			return `  ${id}: ${label} (${bucket.doneCount}/${bucket.total} done, ${bucket.progress}%${dueDate})`;
+ 		};
+ 
+ 		const showCompleted = Boolean(options.showCompleted || process.argv.includes("--show-completed"));

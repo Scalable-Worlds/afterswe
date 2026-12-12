@@ -1,0 +1,7 @@
+{
+ "task": "watson-frames",
+ "project": "watson",
+ "command": "frames",
+ "request": "open",
+ "k": 1
+}

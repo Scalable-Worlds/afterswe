@@ -1,0 +1,7 @@
+{
+ "task": "spec-kit-search-narrow",
+ "project": "spec-kit",
+ "command": "search",
+ "request": "narrow",
+ "k": 1
+}

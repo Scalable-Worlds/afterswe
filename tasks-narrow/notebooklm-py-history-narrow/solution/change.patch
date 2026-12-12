@@ -1,0 +1,48 @@
+diff --git a/src/notebooklm/notebooklm_cli.py b/src/notebooklm/notebooklm_cli.py
+index 9bbf6a8..249853b 100644
+--- a/src/notebooklm/notebooklm_cli.py
++++ b/src/notebooklm/notebooklm_cli.py
+@@ -1196,7 +1196,13 @@ def get_conversation_history(ctx, notebook_id, limit):
+ 
+         console.print(f"[bold cyan]Conversation History (last {limit}):[/bold cyan]")
+         if history:
+-            console.print(history)
++            for exchange in history:
++                if isinstance(exchange, (list, tuple)) and len(exchange) >= 2:
++                    console.print("Question:", str(exchange[0]), markup=False, highlight=False)
++                    console.print("Answer:", str(exchange[1]), markup=False, highlight=False)
++                    console.print()
++                else:
++                    console.print(exchange, markup=False, highlight=False)
+         else:
+             console.print("[yellow]No conversation history found[/yellow]")
+ 
+diff --git a/tests/unit/test_cli.py b/tests/unit/test_cli.py
+index d669660..3a46c89 100644
+--- a/tests/unit/test_cli.py
++++ b/tests/unit/test_cli.py
+@@ -107,3 +107,24 @@ class TestGenerateAudio:
+     def test_audio_with_instructions_option(self, runner):
+         result = runner.invoke(cli, ["audio", "--help"])
+         assert "--instructions" in result.output or "-i" in result.output
++
++
++class TestConversationHistory:
++    @pytest.mark.parametrize(
++        ("history", "expected"),
++        [
++            ([['What is [this]?', 'An [answer].'], ['Next?', 'Yes.']],
++             'Question: What is [this]?\nAnswer: An [answer].\n\nQuestion: Next?\nAnswer: Yes.'),
++            ([], 'No conversation history found'),
++        ],
++    )
++    def test_history_output(self, runner, history, expected):
++        with patch("notebooklm.notebooklm_cli.get_client", return_value=({}, "csrf", "session")):
++            with patch("notebooklm.notebooklm_cli.NotebookLMClient") as client_cls:
++                client = client_cls.return_value.__aenter__.return_value
++                client.get_conversation_history = AsyncMock(return_value=history)
++                result = runner.invoke(cli, ["get-conversation-history", "nb", "--limit", "5"])
++
++        assert result.exit_code == 0
++        assert expected in result.output
++        client.get_conversation_history.assert_awaited_once_with("nb", limit=5)

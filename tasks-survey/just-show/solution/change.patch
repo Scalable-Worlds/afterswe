@@ -1,0 +1,130 @@
+diff --git a/src/subcommand.rs b/src/subcommand.rs
+index 56e389a..eb555f6 100644
+--- a/src/subcommand.rs
++++ b/src/subcommand.rs
+@@ -967,6 +967,12 @@ impl Subcommand {
+       println!("{alias}");
+     }
+ 
++    println!(
++      "# defined in {}:{}",
++      recipe.name.token.path,
++      recipe.name.token.line.ordinal()
++    );
++
+     if !recipe.attributes.contains(AttributeKind::Doc)
+       && let Some(doc) = &recipe.doc
+     {
+diff --git a/tests/alias.rs b/tests/alias.rs
+index f3d0894..4dd1bc3 100644
+--- a/tests/alias.rs
++++ b/tests/alias.rs
+@@ -129,7 +129,7 @@ fn module_alias_resolves_in_show() {
+       ",
+     )
+     .args(["--show", "f::bar"])
+-    .stdout("bar:\n    @echo BAR\n")
++    .stdout("# defined in foo.just:1\nbar:\n    @echo BAR\n")
+     .success();
+ }
+ 
+diff --git a/tests/choose.rs b/tests/choose.rs
+index fda6f30..d2a7587 100644
+--- a/tests/choose.rs
++++ b/tests/choose.rs
+@@ -416,7 +416,7 @@ fn default_chooser_preview_finds_justfile() {
+ 
+   assert_eq!(
+     fs::read_to_string(tmp.path().join("output")).unwrap(),
+-    "foo:\n    echo foo\n"
++    "# defined in foo.just:1\nfoo:\n    echo foo\n"
+   );
+ }
+ 
+diff --git a/tests/show.rs b/tests/show.rs
+index c427276..5b864aa 100644
+--- a/tests/show.rs
++++ b/tests/show.rs
+@@ -22,6 +22,7 @@ recipe:
+     )
+     .stdout(
+       "
++        # defined in justfile:3
+         recipe:
+             echo {{ hello + 'bar' + bar }}
+       ",
+@@ -38,6 +39,7 @@ fn alias_show() {
+     .stdout(
+       "
+         alias f := foo
++        # defined in justfile:1
+         foo:
+             bar
+       ",
+@@ -152,7 +154,7 @@ fn show_recipe_at_path() {
+       ",
+     )
+     .args(["--show", "foo::bar"])
+-    .stdout("bar:\n    @echo MODULE\n")
++    .stdout("# defined in foo.just:1\nbar:\n    @echo MODULE\n")
+     .success();
+ }
+ 
+@@ -180,7 +182,7 @@ fn show_space_separated_path() {
+       ",
+     )
+     .args(["--show", "foo bar"])
+-    .stdout("bar:\n    @echo MODULE\n")
++    .stdout("# defined in foo.just:1\nbar:\n    @echo MODULE\n")
+     .success();
+ }
+ 
+@@ -197,7 +199,7 @@ fn show_recipe_in_search_directory() {
+     )
+     .current_dir("child")
+     .args(["--show", "../foo"])
+-    .stdout("foo:\n    @echo ROOT\n")
++    .stdout("# defined in justfile:1\nfoo:\n    @echo ROOT\n")
+     .success();
+ }
+ 
+@@ -222,6 +224,7 @@ fn show_cross_module_dependencies() {
+     .args(["--show", "foo"])
+     .stdout(
+       "
++        # defined in justfile:3
+         foo: sub::deep
+             @echo foo
+       ",
+@@ -247,6 +250,7 @@ fn show_prints_full_recipe_path_for_cross_module_alias() {
+     .stdout(
+       "
+         alias f := foo::bar
++        # defined in foo.just:1
+         bar:
+             @echo SUB
+       ",
+@@ -267,6 +271,7 @@ fn show_prints_doc_comment_and_attributes() {
+     .args(["--show", "foo"])
+     .stdout(
+       "
++        # defined in justfile:3
+         # baz
+         [no-cd]
+         foo:
+@@ -287,6 +292,7 @@ fn show_prints_doc_attribute_without_doc_comment() {
+     .args(["--show", "foo"])
+     .stdout(
+       "
++        # defined in justfile:2
+         [doc('bar')]
+         foo:
+       ",
+@@ -309,6 +315,7 @@ fn show_prints_bare_dependency_on_parameterized_recipe_without_parentheses() {
+     .args(["--show", "baz"])
+     .stdout(
+       "
++        # defined in justfile:4
+         baz: foo
+             @echo baz
+       ",

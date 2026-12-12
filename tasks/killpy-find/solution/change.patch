@@ -1,0 +1,61 @@
+diff --git a/docs/user-guide/cli.md b/docs/user-guide/cli.md
+index d99e50e..8cb518c 100644
+--- a/docs/user-guide/cli.md
++++ b/docs/user-guide/cli.md
+@@ -94,7 +94,11 @@ killpy list --json-stream --path ~ | jq 'select(.type == "conda") | .size_human'
+ ![killpy find](https://raw.githubusercontent.com/Tlaloc-Es/killpy/master/docs/gifs/find.gif)
+ 
+ Find every environment that has a given package installed. `PACKAGE` accepts
+-standard PEP 508 / uv-style version specifiers.
++standard PEP 508 / uv-style version specifiers. Use a version constraint from
++an advisory to narrow the results to affected releases, for example
++`killpy find 'urllib3<2.2.2'`. Matches are listed largest first and show the
++installed version, environment size, last-modified date, and removal manager to
++help you decide where to start.
+ 
+ ```bash
+ killpy find requests                      # any version of requests
+diff --git a/killpy/commands/find.py b/killpy/commands/find.py
+index acffe0b..37290f2 100644
+--- a/killpy/commands/find.py
++++ b/killpy/commands/find.py
+@@ -171,6 +171,9 @@ def find_cmd(
+         if version is not None:
+             matches.append((env, version))
+ 
++    # For advisory triage, surface environments with the largest footprint first.
++    matches.sort(key=lambda match: match[0].size_bytes, reverse=True)
++
+     if as_json:
+         click.echo(
+             json.dumps(
+@@ -189,17 +192,27 @@ def find_cmd(
+         )
+         return
+ 
+-    table = Table(title=f"Environments with {package!r}", show_lines=False)
++    table = Table(title=f"Environments matching {package!r}", show_lines=False)
+     table.add_column("Path", style="cyan")
+     table.add_column("Type", style="magenta")
+     table.add_column("Installed version", style="green")
+     table.add_column("Env size", style="yellow", justify="right")
++    table.add_column("Last modified", style="dim")
++    table.add_column("Managed by", style="dim")
+ 
+     for env, ver in matches:
+-        table.add_row(str(env.path), env.type, ver, env.size_human)
++        table.add_row(
++            str(env.path),
++            env.type,
++            ver,
++            env.size_human,
++            env.last_modified_str,
++            env.managed_by or "filesystem",
++        )
+ 
+     console.print(table)
+     console.print(
+         f"\n[bold]{len(matches)}[/bold] environment(s) match "
+         f"[bold cyan]{package}[/bold cyan]."
+     )
++    console.print("Largest environments are listed first.")

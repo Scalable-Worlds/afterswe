@@ -1,0 +1,7 @@
+{
+ "task": "commitlint-message-narrow",
+ "project": "commitlint",
+ "command": "message",
+ "request": "narrow",
+ "k": 1
+}

@@ -1,0 +1,179 @@
+diff --git a/crates/prek/src/cli/validate.rs b/crates/prek/src/cli/validate.rs
+index d5fece91..09be4477 100644
+--- a/crates/prek/src/cli/validate.rs
++++ b/crates/prek/src/cli/validate.rs
+@@ -1,4 +1,4 @@
+-use std::error::Error;
++use std::error::Error as _;
+ use std::fmt::Write;
+ use std::iter;
+ use std::path::PathBuf;
+@@ -7,7 +7,7 @@ use anyhow::Result;
+ use owo_colors::OwoColorize;
+ 
+ use crate::cli::ExitStatus;
+-use crate::config::{read_config, read_manifest};
++use crate::config::{self, read_config, read_manifest};
+ use crate::printer::Printer;
+ use crate::warn_user;
+ 
+@@ -21,15 +21,7 @@ pub(crate) fn validate_configs(configs: Vec<PathBuf>, printer: Printer) -> Resul
+ 
+     for config in configs {
+         if let Err(err) = read_config(&config) {
+-            writeln!(printer.stderr(), "{}: {}", "error".red().bold(), err)?;
+-            for source in iter::successors(err.source(), |&err| err.source()) {
+-                writeln!(
+-                    printer.stderr(),
+-                    "  {}: {}",
+-                    "caused by".red().bold(),
+-                    source
+-                )?;
+-            }
++            write_error(printer, &err)?;
+             status = ExitStatus::Failure;
+         }
+     }
+@@ -55,15 +47,7 @@ pub(crate) fn validate_manifest(manifests: Vec<PathBuf>, printer: Printer) -> Re
+ 
+     for manifest in manifests {
+         if let Err(err) = read_manifest(&manifest) {
+-            writeln!(printer.stderr(), "{}: {}", "error".red().bold(), err)?;
+-            for source in iter::successors(err.source(), |&err| err.source()) {
+-                writeln!(
+-                    printer.stderr(),
+-                    "  {}: {}",
+-                    "caused by".red().bold(),
+-                    source
+-                )?;
+-            }
++            write_error(printer, &err)?;
+             status = ExitStatus::Failure;
+         }
+     }
+@@ -78,3 +62,31 @@ pub(crate) fn validate_manifest(manifests: Vec<PathBuf>, printer: Printer) -> Re
+ 
+     Ok(status)
+ }
++
++fn write_error(printer: Printer, err: &config::Error) -> Result<()> {
++    // A YAML error already renders as a complete diagnostic with a message, location, and
++    // source snippet. Its default rendering labels the snippet `<input>`, though, because
++    // the parser never sees the file name. Rendering it with the real path makes the
++    // `-->` line point at the file to edit, which matters when several files are checked
++    // at once. Nesting that diagnostic under a `caused by:` line would only repeat the
++    // `error:` prefix and misalign the snippet, so it is printed on its own.
++    if let config::Error::Yaml(path, yaml_err) = err {
++        let mut options = serde_saphyr::RenderOptions::default();
++        options.source_name = Some(path);
++        let rendered = yaml_err.render_with_options(options);
++        let message = rendered.strip_prefix("error: ").unwrap_or(&rendered);
++        writeln!(printer.stderr(), "{}: {}", "error".red().bold(), message)?;
++        return Ok(());
++    }
++
++    writeln!(printer.stderr(), "{}: {}", "error".red().bold(), err)?;
++    for source in iter::successors(err.source(), |&err| err.source()) {
++        writeln!(
++            printer.stderr(),
++            "  {}: {}",
++            "caused by".red().bold(),
++            source
++        )?;
++    }
++    Ok(())
++}
+diff --git a/crates/prek/tests/validate.rs b/crates/prek/tests/validate.rs
+index 8edf5d12..3e0ca86e 100644
+--- a/crates/prek/tests/validate.rs
++++ b/crates/prek/tests/validate.rs
+@@ -46,20 +46,19 @@ fn validate_config() {
+     );
+ 
+     // Validate multiple files.
+-    cmd_snapshot!(context, context.validate_config().arg(PRE_COMMIT_CONFIG_YAML).arg("config-1.yaml"), @r#"
++    cmd_snapshot!(context, context.validate_config().arg(PRE_COMMIT_CONFIG_YAML).arg("config-1.yaml"), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+ 
+     ----- stderr -----
+-    error: Failed to parse `config-1.yaml`
+-      caused by: error: line 2 column 5: missing field `rev`
+-     --> <input>:2:5
++    error: line 2 column 5: missing field `rev`
++     --> config-1.yaml:2:5
+       |
+     1 | repos:
+     2 |   - repo: https://github.com/pre-commit/pre-commit-hooks
+       |     ^ missing field `rev`
+-    "#);
++    ");
+ }
+ 
+ #[test]
+@@ -119,21 +118,20 @@ fn invalid_config_error() {
+               - name: check-json
+     "});
+ 
+-    cmd_snapshot!(context, context.validate_config().arg(PRE_COMMIT_CONFIG_YAML), @r#"
++    cmd_snapshot!(context, context.validate_config().arg(PRE_COMMIT_CONFIG_YAML), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+ 
+     ----- stderr -----
+-    error: Failed to parse `.pre-commit-config.yaml`
+-      caused by: error: line 9 column 9: missing field `id`
+-     --> <input>:9:9
++    error: line 9 column 9: missing field `id`
++     --> .pre-commit-config.yaml:9:9
+       |
+     7 |   - repo: local
+     8 |     hooks:
+     9 |       - name: check-json
+       |         ^ missing field `id`
+-    "#);
++    ");
+ }
+ 
+ #[test]
+@@ -175,9 +173,8 @@ fn priority_aliases_cannot_contain_whitespace() {
+     ----- stdout -----
+ 
+     ----- stderr -----
+-    error: Failed to parse `.pre-commit-config.yaml`
+-      caused by: error: line 2 column 3: priority alias `static checks` cannot contain whitespace
+-     --> <input>:2:3
++    error: line 2 column 3: priority alias `static checks` cannot contain whitespace
++     --> .pre-commit-config.yaml:2:3
+       |
+     1 | priorities:
+     2 |   "static checks": 10
+@@ -268,22 +265,21 @@ fn validate_manifest() {
+     );
+ 
+     // Validate multiple files.
+-    cmd_snapshot!(context, context.validate_manifest().arg(".pre-commit-hooks.yaml").arg("hooks-1.yaml"), @r#"
++    cmd_snapshot!(context, context.validate_manifest().arg(".pre-commit-hooks.yaml").arg("hooks-1.yaml"), @"
+     success: false
+     exit_code: 1
+     ----- stdout -----
+ 
+     ----- stderr -----
+-    error: Failed to parse `hooks-1.yaml`
+-      caused by: error: line 1 column 5: missing field `entry`
+-     --> <input>:1:5
++    error: line 1 column 5: missing field `entry`
++     --> hooks-1.yaml:1:5
+       |
+     1 | -   id: check-added-large-files
+       |     ^ missing field `entry`
+     2 |     name: check for added large files
+     3 |     description: prevents giant files from being committed.
+       |
+-    "#);
++    ");
+ }
+ 
+ #[test]

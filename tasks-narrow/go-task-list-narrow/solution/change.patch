@@ -1,0 +1,53 @@
+diff --git a/help.go b/help.go
+index c6399363..27b22124 100644
+--- a/help.go
++++ b/help.go
+@@ -90,6 +90,14 @@ func (e *Executor) ListTasks(o ListOptions) (bool, error) {
+ 	// Format in tab-separated columns with a tab stop of 8.
+ 	w := tabwriter.NewWriter(e.Stdout, 0, 8, 6, ' ', 0)
+ 	for _, task := range tasks {
++		upToDate := false
++		if !o.NoStatus {
++			var err error
++			upToDate, err = e.fingerprinter().UpToDate(context.Background(), task)
++			if err != nil {
++				return false, err
++			}
++		}
+ 		e.Logger.FOutf(w, logger.Yellow, "* ")
+ 		e.Logger.FOutf(w, logger.Green, task.Task)
+ 		desc := strings.ReplaceAll(task.Desc, "\n", " ")
+@@ -97,6 +105,9 @@ func (e *Executor) ListTasks(o ListOptions) (bool, error) {
+ 		if len(task.Aliases) > 0 {
+ 			e.Logger.FOutf(w, logger.Cyan, "\t(aliases: %s)", strings.Join(task.Aliases, ", "))
+ 		}
++		if upToDate {
++			e.Logger.FOutf(w, logger.Magenta, " (up to date)")
++		}
+ 		_, _ = fmt.Fprint(w, "\n")
+ 	}
+ 	if err := w.Flush(); err != nil {
+diff --git a/internal/flags/flags.go b/internal/flags/flags.go
+index 2aa64d13..598fd6d5 100644
+--- a/internal/flags/flags.go
++++ b/internal/flags/flags.go
+@@ -137,7 +137,7 @@ func init() {
+ 	pflag.BoolVarP(&ListJson, "json", "j", false, "Formats task list as JSON.")
+ 	pflag.StringVar(&TaskSort, "sort", "", "Changes the order of the tasks when listed. [default|alphanumeric|none].")
+ 	pflag.BoolVar(&Status, "status", false, "Exits with non-zero exit code if any of the given tasks is not up-to-date.")
+-	pflag.BoolVar(&NoStatus, "no-status", false, "Ignore status when listing tasks as JSON")
++	pflag.BoolVar(&NoStatus, "no-status", false, "Do not compute or show task status (up to date) when listing tasks")
+ 	pflag.BoolVar(&Nested, "nested", false, "Nest namespaces when listing tasks as JSON")
+ 	pflag.BoolVar(&Insecure, "insecure", getConfig(config, "REMOTE_INSECURE", func() *bool { return config.Remote.Insecure }, false), "Forces Task to download Taskfiles over insecure connections.")
+ 	pflag.BoolVarP(&Watch, "watch", "w", false, "Enables watch of the given task.")
+@@ -253,8 +253,8 @@ func Validate() error {
+ 		return errors.New("task: --json only applies to --list or --list-all")
+ 	}
+ 
+-	if NoStatus && !ListJson {
+-		return errors.New("task: --no-status only applies to --json with --list or --list-all")
++	if NoStatus && !List && !ListAll {
++		return errors.New("task: --no-status only applies to --list or --list-all")
+ 	}
+ 
+ 	if Nested && !ListJson {

@@ -1,0 +1,276 @@
+diff --git a/commitizen/changelog.py b/commitizen/changelog.py
+index d8b8acc..517a733 100644
+--- a/commitizen/changelog.py
++++ b/commitizen/changelog.py
+@@ -43,7 +43,11 @@ from jinja2 import (
+     Template,
+ )
+ 
+-from commitizen.exceptions import InvalidConfigurationError, NoCommitsFoundError
++from commitizen.exceptions import (
++    InvalidConfigurationError,
++    NoCommitsFoundError,
++    NotAllowed,
++)
+ from commitizen.tags import TagRules
+ 
+ if TYPE_CHECKING:
+@@ -232,6 +236,48 @@ def get_changelog_template(loader: BaseLoader, template: str) -> Template:
+     return env.get_template(template)
+ 
+ 
++def filter_tree(
++    tree: Iterable[Mapping[str, Any]], pattern: str
++) -> Generator[dict[str, Any], None, None]:
++    """Keep only the changes that match a regex, and the releases that keep one.
++
++    Used by `cz changelog --dry-run --grep` to find one change in a long
++    changelog. Matching is case-insensitive and checks the change type, the
++    scope, the message and the commit SHA-1, so a short hash works.
++
++    Example:
++        ```python
++        releases = filter_tree(tree, "parser|ab12cd3")
++        ```
++
++    Notes:
++        Runs before rendering, so custom templates need no change. The filter
++        must not reach the file write path, otherwise a partial changelog
++        would replace the real one. The command enforces this with `--dry-run`.
++    """
++    try:
++        pat = re.compile(pattern, re.IGNORECASE)
++    except re.error as exc:
++        raise NotAllowed(f"Invalid --grep pattern {pattern!r}: {exc}") from exc
++
++    for entry in tree:
++        kept: dict[str | None, list[dict[str, Any]]] = {}
++        for change_type, changes in entry["changes"].items():
++            matched = [
++                change
++                for change in changes
++                if pat.search(change_type or "")
++                or any(
++                    pat.search(str(change.get(key) or ""))
++                    for key in ("sha1", "scope", "message")
++                )
++            ]
++            if matched:
++                kept[change_type] = matched
++        if kept:
++            yield {**entry, "changes": kept}
++
++
+ def render_changelog(
+     tree: Iterable,
+     loader: BaseLoader,
+diff --git a/commitizen/cli.py b/commitizen/cli.py
+index 3ee03d9..79d8707 100644
+--- a/commitizen/cli.py
++++ b/commitizen/cli.py
+@@ -400,6 +400,14 @@ data = {
+                         "default": False,
+                         "help": "Show changelog to stdout.",
+                     },
++                    {
++                        "name": "--grep",
++                        "default": None,
++                        "help": (
++                            "Only with --dry-run: show changes matching this case-insensitive regex. "
++                            "Matches change type, scope, message or commit SHA-1."
++                        ),
++                    },
+                     {
+                         "name": "--file-name",
+                         "help": "File name of changelog (default: 'CHANGELOG.md').",
+diff --git a/commitizen/commands/changelog.py b/commitizen/commands/changelog.py
+index abe03a9..0bfac18 100644
+--- a/commitizen/commands/changelog.py
++++ b/commitizen/commands/changelog.py
+@@ -42,6 +42,7 @@ class ChangelogArgs(TypedDict, total=False):
+     template: str
+     extras: dict[str, Any]
+     export_template: str
++    grep: str | None
+     during_version_bump: bool | None
+     allow_no_commit: bool | None  # Internal-only when invoked by bump.
+ 
+@@ -83,6 +84,10 @@ class Changelog:
+             or self.config.settings.get("changelog_incremental")
+         )
+         self.dry_run = bool(arguments.get("dry_run"))
++        self.grep = arguments.get("grep")
++        # Filtering must not reach the file write path: a partial changelog would overwrite the real one.
++        if self.grep is not None and not self.dry_run:
++            raise NotAllowed("--grep can only be used with --dry-run")
+ 
+         self.scheme = get_version_scheme(
+             self.config.settings, arguments.get("version_scheme")
+@@ -282,6 +287,8 @@ class Changelog:
+             tree = changelog.generate_ordered_changelog_tree(
+                 tree, self.change_type_order
+             )
++        if self.grep is not None:
++            tree = changelog.filter_tree(tree, self.grep)
+ 
+         changelog_out = changelog.render_changelog(
+             tree,
+diff --git a/docs/commands/changelog.md b/docs/commands/changelog.md
+index 8b7a7a4..dad9e8a 100644
+--- a/docs/commands/changelog.md
++++ b/docs/commands/changelog.md
+@@ -30,6 +30,9 @@ cz changelog 0.3.0 --dry-run
+ 
+ # Get the changelog for the given version range
+ cz changelog 0.3.0..0.4.0 --dry-run
++
++# Find the changes that match a regex (type, scope, message or SHA-1)
++cz changelog --dry-run --grep "parser|ab12cd3"
+ ```
+ 
+ ## Constraints
+@@ -147,6 +150,19 @@ This flag can be set in the configuration file with the key `changelog_merge_pre
+ changelog_merge_prerelease = true
+ ```
+ 
++### `--grep`
++
++Only with `--dry-run`. Shows the changes that match a case-insensitive regex. The match checks the change type, the scope, the message, and the commit SHA-1, so a short hash works. Releases with no matching change are hidden.
++
++Use it to find one change in a long changelog without reading the full output.
++
++```bash
++cz changelog --dry-run --grep "parser"
++cz changelog --dry-run --grep "ab12cd3"
++```
++
++`--grep` cannot be used without `--dry-run`. A filtered changelog would replace the full file.
++
+ ### `--template`
+ 
+ Provide your own changelog Jinja template by using the `template` settings or the `--template` parameter.
+diff --git a/tests/commands/test_changelog_command.py b/tests/commands/test_changelog_command.py
+index 8922b25..2e3bc08 100644
+--- a/tests/commands/test_changelog_command.py
++++ b/tests/commands/test_changelog_command.py
+@@ -1734,3 +1734,55 @@ def test_changelog_template_incremental_variable(
+     util.run_cli("changelog", "--file-name", target, "--incremental")
+     out = Path(target).read_text(encoding="utf-8")
+     file_regression.check(out, extension=".incremental.md")
++
++
++@pytest.mark.usefixtures("tmp_commitizen_project")
++def test_changelog_dry_run_grep_keeps_only_matching_changes(
++    capsys: pytest.CaptureFixture,
++    util: UtilFixture,
++):
++    """Finding one change in a long changelog: --grep hides unrelated entries and empty releases."""
++
++    # Arrange
++    util.create_file_and_commit("feat(parser): add lexer")
++    util.create_file_and_commit("fix(cli): handle empty input")
++    util.create_tag("0.1.0")
++    util.create_file_and_commit("feat(parser): support nesting")
++
++    # Act
++    with pytest.raises(DryRunExit):
++        util.run_cli("changelog", "--dry-run", "--grep", "NESTING")
++
++    # Assert
++    out, _ = capsys.readouterr()
++    assert "support nesting" in out
++    assert "add lexer" not in out
++    assert "handle empty input" not in out
++    assert "0.1.0" not in out
++
++
++@pytest.mark.usefixtures("tmp_commitizen_project")
++def test_changelog_grep_requires_dry_run(config: BaseConfig, util: UtilFixture):
++    """Writing a filtered changelog would overwrite the full one, so --grep needs --dry-run."""
++
++    # Arrange
++    util.create_file_and_commit("feat: new file")
++
++    # Act / Assert
++    with pytest.raises(NotAllowed, match="--grep can only be used with --dry-run"):
++        Changelog(config, {"unreleased_version": None, "grep": "new"})
++
++
++@pytest.mark.usefixtures("tmp_commitizen_project")
++def test_changelog_dry_run_grep_invalid_regex(config: BaseConfig, util: UtilFixture):
++    """An invalid regex fails with a clear CLI error instead of a traceback."""
++
++    # Arrange
++    util.create_file_and_commit("feat: new file")
++    changelog = Changelog(
++        config, {"unreleased_version": None, "dry_run": True, "grep": "(["}
++    )
++
++    # Act / Assert
++    with pytest.raises(NotAllowed, match="Invalid --grep pattern"):
++        changelog()
+diff --git a/tests/commands/test_common_command/test_command_shows_description_when_use_help_option_py_3_13_changelog_.txt b/tests/commands/test_common_command/test_command_shows_description_when_use_help_option_py_3_13_changelog_.txt
+index 50ab468..33e47b8 100644
+--- a/tests/commands/test_common_command/test_command_shows_description_when_use_help_option_py_3_13_changelog_.txt
++++ b/tests/commands/test_common_command/test_command_shows_description_when_use_help_option_py_3_13_changelog_.txt
+@@ -1,4 +1,4 @@
+-usage: cz changelog [-h] [--dry-run] [--file-name FILE_NAME]
++usage: cz changelog [-h] [--dry-run] [--grep GREP] [--file-name FILE_NAME]
+                     [--unreleased-version UNRELEASED_VERSION] [--incremental]
+                     [--start-rev START_REV] [--merge-prerelease]
+                     [--version-scheme {pep440,semver,semver2}]
+@@ -15,6 +15,9 @@ positional arguments:
+ options:
+   -h, --help            show this help message and exit
+   --dry-run             Show changelog to stdout.
++  --grep GREP           Only with --dry-run: show changes matching this case-
++                        insensitive regex. Matches change type, scope, message
++                        or commit SHA-1.
+   --file-name FILE_NAME
+                         File name of changelog (default: 'CHANGELOG.md').
+   --unreleased-version UNRELEASED_VERSION
+diff --git a/tests/test_changelog.py b/tests/test_changelog.py
+index ee0d972..59e948b 100644
+--- a/tests/test_changelog.py
++++ b/tests/test_changelog.py
+@@ -1694,3 +1694,40 @@ def test_changelog_file_name_from_args_and_config():
+         Path(changelog.file_name).resolve()
+         == Path("/my/project/CHANGELOG.md").resolve()
+     )
++
++
++def test_filter_tree_matches_sha_and_drops_empty_changes():
++    """A short commit SHA finds its entry; sections and releases without a match are removed."""
++
++    # Arrange
++    tree = [
++        {
++            "version": "1.0.0",
++            "date": "",
++            "changes": {
++                "feat": [{"sha1": "abc123def", "message": "add lexer", "scope": None}],
++                "fix": [{"sha1": "999888777", "message": "patch", "scope": "cli"}],
++            },
++        },
++        {
++            "version": "0.9.0",
++            "date": "",
++            "changes": {
++                "fix": [{"sha1": "111222333", "message": "old", "scope": None}]
++            },
++        },
++    ]
++
++    # Act
++    result = list(changelog.filter_tree(tree, "abc123"))
++
++    # Assert
++    assert result == [
++        {
++            "version": "1.0.0",
++            "date": "",
++            "changes": {
++                "feat": [{"sha1": "abc123def", "message": "add lexer", "scope": None}]
++            },
++        }
++    ]

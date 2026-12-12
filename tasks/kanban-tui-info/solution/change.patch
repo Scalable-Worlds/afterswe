@@ -1,0 +1,48 @@
+diff --git a/src/kanban_tui/cli/general_commands.py b/src/kanban_tui/cli/general_commands.py
+index 73d993a..d5d6ce1 100644
+--- a/src/kanban_tui/cli/general_commands.py
++++ b/src/kanban_tui/cli/general_commands.py
+@@ -6,7 +6,7 @@ from pathlib import Path
+ import click
+ 
+ from kanban_tui.app import KanbanTui
+-from kanban_tui.config import Backends
++from kanban_tui.config import Backends, Settings
+ from kanban_tui.constants import (
+     AUTH_FILE,
+     CONFIG_FILE,
+@@ -65,7 +65,33 @@ def auth(app: KanbanTui):
+ @click.command("info")
+ def info():
+     """
+-    Displays location of config/data/auth xdg path files
++    Displays effective settings and location of config/data/auth xdg path files
+     """
+     table = build_info_table()
+     print_to_console(table)
++
++    # Load settings directly: constructing the app would create missing config and
++    # database files, which an informational command should not do.
++    settings = Settings()
++    print_to_console("[yellow]Effective settings[/]")
++    print_to_console(
++        f"Config file: {os.getenv('KANBAN_TUI_CONFIG_FILE', CONFIG_FILE)}"
++    )
++    print_to_console(f"Database file: {settings.backend.sqlite_settings.database_path}")
++    print_to_console(f"Backend: {settings.backend.mode}")
++    if settings.backend.mode == Backends.SQLITE:
++        active_selection = settings.backend.sqlite_settings.active_board_id
++        selection_name = "Active board ID"
++    elif settings.backend.mode == Backends.JIRA:
++        active_selection = settings.backend.jira_settings.active_jql
++        selection_name = "Active JQL ID"
++    else:
++        active_selection = settings.backend.claude_settings.active_session_id or "(none)"
++        selection_name = "Active session"
++    print_to_console(f"{selection_name}: {active_selection}")
++    for section, values in settings.model_dump(mode="json").items():
++        if section == "backend":
++            values = {key: value for key, value in values.items() if key != "mode"}
++        print_to_console(f"[blue]{section}[/]")
++        for key, value in values.items():
++            print_to_console(f"  {key}: {value}")

@@ -1,0 +1,7 @@
+{
+ "task": "khard-email",
+ "project": "khard",
+ "command": "email",
+ "request": "open",
+ "k": 1
+}

@@ -1,0 +1,7 @@
+{
+ "task": "git-cliff-context",
+ "project": "git-cliff",
+ "command": "context",
+ "request": "open",
+ "k": 1
+}

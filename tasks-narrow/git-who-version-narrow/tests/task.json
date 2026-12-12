@@ -1,0 +1,7 @@
+{
+ "task": "git-who-version-narrow",
+ "project": "git-who",
+ "command": "version",
+ "request": "narrow",
+ "k": 1
+}

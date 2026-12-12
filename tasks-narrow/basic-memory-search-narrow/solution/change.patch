@@ -1,0 +1,16 @@
+diff --git a/src/basic_memory/cli/commands/tool.py b/src/basic_memory/cli/commands/tool.py
+index 2cf4875..fe64461 100644
+--- a/src/basic_memory/cli/commands/tool.py
++++ b/src/basic_memory/cli/commands/tool.py
+@@ -294,6 +294,11 @@ def search_notes(
+ 
+         results_dict = results.model_dump(exclude_none=True)
+         print(json.dumps(results_dict, indent=2, ensure_ascii=True, default=str))
++
++        # Report the count on stderr so stdout remains valid JSON for piping
++        count = len(results.results)
++        noun = "result" if count == 1 else "results"
++        typer.echo(f"Found {count} {noun} (page {page}, page size {page_size})", err=True)
+     except Exception as e:  # pragma: no cover
+         if not isinstance(e, typer.Exit):
+             logger.exception("Error during search", e)

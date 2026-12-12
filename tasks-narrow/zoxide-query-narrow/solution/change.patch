@@ -1,0 +1,54 @@
+diff --git a/src/cmd/query.rs b/src/cmd/query.rs
+index 4b03dff..4db3218 100644
+--- a/src/cmd/query.rs
++++ b/src/cmd/query.rs
+@@ -59,8 +59,13 @@ impl Query {
+             if Some(dir.path.as_ref()) == self.exclude.as_deref() {
+                 continue;
+             }
+-            let dir = if self.score { dir.display().with_score(now) } else { dir.display() };
+-            writeln!(handle, "{dir}").pipe_exit("stdout")?;
++            if self.score {
++                let score = dir.score(now).clamp(0.0, 9999.0);
++                writeln!(handle, "{score:>6.1} {:>4} {}", dir.age(now), dir.path)
++                    .pipe_exit("stdout")?;
++            } else {
++                writeln!(handle, "{}", dir.display()).pipe_exit("stdout")?;
++            }
+         }
+         Ok(())
+     }
+diff --git a/src/db/dir.rs b/src/db/dir.rs
+index 63afe84..e32e9bd 100644
+--- a/src/db/dir.rs
++++ b/src/db/dir.rs
+@@ -3,7 +3,7 @@ use std::fmt::{self, Display, Formatter};
+ 
+ use serde::Deserialize;
+ 
+-use crate::util::{DAY, HOUR, WEEK};
++use crate::util::{DAY, HOUR, MINUTE, WEEK};
+ 
+ #[derive(Clone, Debug, Deserialize)]
+ pub struct Dir<'a> {
+@@ -33,6 +33,20 @@ impl Dir<'_> {
+     }
+ }
+ 
++impl Dir<'_> {
++    /// Returns how long ago this directory was last accessed, e.g. `5m`, `3h`, `12d`.
++    pub fn age(&self, now: Epoch) -> String {
++        let age = now.saturating_sub(self.last_accessed);
++        if age < HOUR {
++            format!("{}m", age / MINUTE)
++        } else if age < DAY {
++            format!("{}h", age / HOUR)
++        } else {
++            format!("{}d", age / DAY)
++        }
++    }
++}
++
+ pub struct DirDisplay<'a> {
+     dir: &'a Dir<'a>,
+     now: Option<Epoch>,

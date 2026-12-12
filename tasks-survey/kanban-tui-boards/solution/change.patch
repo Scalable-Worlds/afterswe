@@ -1,0 +1,67 @@
+diff --git a/README.md b/README.md
+index f235253..1fe10be 100644
+--- a/README.md
++++ b/README.md
+@@ -230,6 +230,9 @@ ktui board list/create/delete/activate
+ ktui column list
+ ```
+ 
++`ktui board list` shows each board's columns and task titles, including empty
++columns. Use `ktui board list --json` for the existing board metadata format.
++
+ ### MCP Server
+ In addition to skills, `kanban-tui` can be run as a local mcp server, which exposes the `ktui task/board/column` commands.
+ This requires the optional `mcp` dependency, which can be installed via `uv tool install kanban-tui[mcp]`. It utilizes [pycli-mcp]
+diff --git a/src/kanban_tui/cli/board_commands.py b/src/kanban_tui/cli/board_commands.py
+index 49046fc..7bb8320 100644
+--- a/src/kanban_tui/cli/board_commands.py
++++ b/src/kanban_tui/cli/board_commands.py
+@@ -53,7 +53,22 @@ def list_boards(app: KanbanTui, json: bool):
+             print_to_console(json_str)
+         else:
+             for board in boards:
+-                print_to_console(board)
++                columns = sorted(
++                    app.backend.get_columns(board_id=board.board_id),
++                    key=lambda column: column.position,
++                )
++                tasks = app.backend.get_tasks_by_board(board_id=board.board_id)
++                click.echo(f"\n{board.full_name.strip()} (board_id={board.board_id}, {len(tasks)} tasks)")
++                if not columns:
++                    click.echo("  No columns.")
++                for column in columns:
++                    column_tasks = sorted(
++                        (task for task in tasks if task.column == column.column_id),
++                        key=lambda task: (task.position, task.task_id),
++                    )
++                    click.echo(f"  {column.name} ({len(column_tasks)} tasks)")
++                    for task in column_tasks:
++                        click.echo(f"    #{task.task_id} {task.title}")
+ 
+ 
+ @board.command("create")
+diff --git a/tests/cli/test_board_commands.py b/tests/cli/test_board_commands.py
+index d7026fc..276d3d1 100644
+--- a/tests/cli/test_board_commands.py
++++ b/tests/cli/test_board_commands.py
+@@ -49,11 +49,19 @@ def test_board_wrong_backend(test_app, test_jira_config):
+ 
+ 
+ def test_board_list(test_app):
++    other = test_app.backend.create_new_board(name="Other", icon="")
++    other_column = test_app.backend.get_columns(board_id=other.board_id)[0]
++    test_app.backend.create_new_task(title="Other task", description="", column=other_column.column_id)
+     runner = CliRunner()
+     with runner.isolated_filesystem():
+         result = runner.invoke(cli, args=["board", "list"], obj=test_app)
+         assert result.exit_code == 0
+-        assert result.output == BOARD_OUTPUT
++        assert "Kanban Board (board_id=1, 5 tasks)" in result.output
++        assert "Ready (3 tasks)" in result.output
++        assert "#1 Task_ready_0" in result.output
++        assert "Archive (0 tasks)" in result.output
++        assert f"Other (board_id={other.board_id}, 1 tasks)" in result.output
++        assert "Other task" in result.output
+ 
+ 
+ def test_board_list_json(test_app):

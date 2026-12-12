@@ -1,0 +1,79 @@
+diff --git a/src/cli/index.ts b/src/cli/index.ts
+index 5306e74..45c3ef0 100644
+--- a/src/cli/index.ts
++++ b/src/cli/index.ts
+@@ -559,7 +559,7 @@ changeCmd
+   .option('--json', 'Output as JSON')
+   .option('--deltas-only', 'Show only deltas (JSON only)')
+   .option('--requirements-only', 'Alias for --deltas-only (deprecated)')
+-  .option('--diff', 'Show per-requirement diffs for delta specs')
++  .option('--diff', 'Show per-requirement diffs for delta specs (default for text output)')
+   .option('--no-interactive', 'Disable interactive prompts')
+   .action(async (changeName?: string, options?: { json?: boolean; requirementsOnly?: boolean; deltasOnly?: boolean; diff?: boolean; noInteractive?: boolean }) => {
+     try {
+@@ -680,7 +680,7 @@ program
+   // change-only flags
+   .option('--deltas-only', 'Show only deltas (JSON only, change)')
+   .option('--requirements-only', 'Alias for --deltas-only (deprecated, change)')
+-  .option('--diff', 'Show per-requirement diffs for delta specs (change)')
++  .option('--diff', 'Show per-requirement diffs for delta specs (default for text output)')
+   // spec-only flags
+   .option('--requirements', 'JSON only: Show only requirements (exclude scenarios)')
+   .option('--no-scenarios', 'JSON only: Exclude scenario content')
+diff --git a/src/commands/change.ts b/src/commands/change.ts
+index f83364e..5e34e9d 100644
+--- a/src/commands/change.ts
++++ b/src/commands/change.ts
+@@ -88,8 +88,9 @@ export class ChangeCommand {
+    * - Text mode: raw markdown passthrough (no filters)
+    * - JSON mode: minimal object with deltas; --deltas-only returns same object with filtered deltas
+    *   Note: --requirements-only is deprecated alias for --deltas-only
+-   * - --diff: per-requirement diffs of the delta specs against the main specs,
+-   *   appended in text mode and attached to MODIFIED deltas in JSON mode
++   * - Text mode includes per-requirement diffs of delta specs against main specs.
++   * - --diff remains accepted as a compatibility flag; in JSON mode it attaches
++   *   diffs to MODIFIED deltas.
+    */
+   async show(changeName?: string, options?: { json?: boolean; requirementsOnly?: boolean; deltasOnly?: boolean; diff?: boolean; noInteractive?: boolean; rootOutput?: RootOutput }): Promise<void> {
+     const changesPath = this.getChangesPath();
+@@ -186,9 +187,10 @@ export class ChangeCommand {
+       const content = await fs.readFile(proposalPath, 'utf-8');
+       console.log(content);
+ 
+-      if (options?.diff) {
+-        await this.showSpecDiffs(changeName, changesPath);
+-      }
++      // A proposal describes intent, while the delta specs show its concrete
++      // impact. Include that view by default so large proposals are useful at
++      // a glance. Keep --diff accepted for compatibility with existing calls.
++      await this.showSpecDiffs(changeName, changesPath);
+     }
+   }
+ 
+diff --git a/test/commands/show-diff.test.ts b/test/commands/show-diff.test.ts
+index 9c10a33..f2d6910 100644
+--- a/test/commands/show-diff.test.ts
++++ b/test/commands/show-diff.test.ts
+@@ -147,17 +147,17 @@ describe('openspec show --diff', () => {
+     expect(output).toContain('The system SHALL support MFA via TOTP.');
+   });
+ 
+-  it('text mode: without --diff the output is the proposal, unchanged', async () => {
++  it('text mode: shows spec impact by default', async () => {
+     const output = run(['show', 'auth-update', '--type', 'change']);
+     const proposal = await fs.readFile(
+       path.join(changesDir, 'auth-update', 'proposal.md'),
+       'utf-8'
+     );
+ 
+-    // `show <change>` stays a raw proposal passthrough: --diff is additive, so
+-    // anything already parsing this output keeps seeing exactly what it saw.
+-    expect(output.trimEnd()).toBe(proposal.trimEnd());
+-    expect(output).not.toContain('Specifications Changed');
++    expect(output).toContain(proposal.trimEnd());
++    expect(output).toContain('Specifications Changed (diffs)');
++    expect(output).toContain('MODIFIED: User login');
++    expect(output).toContain('ADDED: Multi-factor authentication');
+   });
+ 
+   // Task 5.7: MODIFIED with no matching base

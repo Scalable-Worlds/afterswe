@@ -1,0 +1,7 @@
+{
+ "task": "todoman-lists-narrow",
+ "project": "todoman",
+ "command": "lists",
+ "request": "narrow",
+ "k": 1
+}

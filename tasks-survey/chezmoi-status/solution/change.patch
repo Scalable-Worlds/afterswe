@@ -1,0 +1,86 @@
+diff --git a/assets/chezmoi.io/docs/reference/commands/status.md b/assets/chezmoi.io/docs/reference/commands/status.md
+index c0611e94..cdeb2a19 100644
+--- a/assets/chezmoi.io/docs/reference/commands/status.md
++++ b/assets/chezmoi.io/docs/reference/commands/status.md
+@@ -34,6 +34,10 @@ running [`chezmoi apply`][apply-command] will have.
+ 
+ --8<-- "common-flags/parent-dirs.md"
+ 
++### `-0`, `--nul-path-separator`
++
++--8<-- "common-flags/nul-path-separator.md"
++
+ ### `-p`, `--path-style` *style*
+ 
+ --8<-- "common-flags/path-style.md:all"
+diff --git a/internal/cmd/helps.gen.go b/internal/cmd/helps.gen.go
+index 2ee7129d..92a071bb 100644
+--- a/internal/cmd/helps.gen.go
++++ b/internal/cmd/helps.gen.go
+@@ -793,11 +793,13 @@ var helps = map[string]*help{
+ 			"exclude",
+ 			"include",
+ 			"init",
++			"nul-path-separator",
+ 			"parent-dirs",
+ 			"path-style",
+ 			"recursive",
+ 		),
+ 		shortFlags: chezmoiset.New(
++			"0",
+ 			"P",
+ 			"i",
+ 			"p",
+diff --git a/internal/cmd/statuscmd.go b/internal/cmd/statuscmd.go
+index d5f3321b..77de4faa 100644
+--- a/internal/cmd/statuscmd.go
++++ b/internal/cmd/statuscmd.go
+@@ -13,12 +13,13 @@ import (
+ )
+ 
+ type statusCmdConfig struct {
+-	Exclude    *chezmoi.EntryTypeSet `json:"exclude"   mapstructure:"exclude"   yaml:"exclude"`
+-	PathStyle  *choiceFlag           `json:"pathStyle" mapstructure:"pathStyle" yaml:"pathStyle"`
+-	include    *chezmoi.EntryTypeSet
+-	init       bool
+-	parentDirs bool
+-	recursive  bool
++	Exclude          *chezmoi.EntryTypeSet `json:"exclude"   mapstructure:"exclude"   yaml:"exclude"`
++	PathStyle        *choiceFlag           `json:"pathStyle" mapstructure:"pathStyle" yaml:"pathStyle"`
++	include          *chezmoi.EntryTypeSet
++	init             bool
++	nulPathSeparator bool
++	parentDirs       bool
++	recursive        bool
+ }
+ 
+ func (c *Config) newStatusCmd() *cobra.Command {
+@@ -42,6 +43,7 @@ func (c *Config) newStatusCmd() *cobra.Command {
+ 	must(statusCmd.RegisterFlagCompletionFunc("path-style", c.Status.PathStyle.FlagCompletionFunc()))
+ 	statusCmd.Flags().VarP(c.Status.include, "include", "i", "Include entry types")
+ 	statusCmd.Flags().BoolVar(&c.Status.init, "init", c.Status.init, "Recreate config file from template")
++	statusCmd.Flags().BoolVarP(&c.Status.nulPathSeparator, "nul-path-separator", "0", c.Status.nulPathSeparator, "Use the NUL character as a path separator")
+ 	statusCmd.Flags().
+ 		BoolVarP(&c.Status.parentDirs, "parent-dirs", "P", c.Status.parentDirs, "Show status of all parent directories")
+ 	statusCmd.Flags().BoolVarP(&c.Status.recursive, "recursive", "r", c.Status.recursive, "Recurse into subdirectories")
+@@ -51,6 +53,10 @@ func (c *Config) newStatusCmd() *cobra.Command {
+ 
+ func (c *Config) runStatusCmd(cmd *cobra.Command, args []string) error {
+ 	builder := strings.Builder{}
++	pathSeparator := byte('\n')
++	if c.Status.nulPathSeparator {
++		pathSeparator = '\x00'
++	}
+ 	preApplyFunc := func(targetRelPath chezmoi.RelPath, targetEntryState, lastWrittenEntryState, actualEntryState *chezmoi.EntryState) error {
+ 		c.logger.Info("statusPreApplyFunc",
+ 			chezmoilog.Stringer("targetRelPath", targetRelPath),
+@@ -82,7 +88,8 @@ func (c *Config) runStatusCmd(cmd *cobra.Command, args []string) error {
+ 				return fmt.Errorf("%s: invalid path style", pathStyle)
+ 			}
+ 
+-			fmt.Fprintf(&builder, "%c%c %s\n", x, y, path)
++			fmt.Fprintf(&builder, "%c%c %s", x, y, path)
++			builder.WriteByte(pathSeparator)
+ 		}
+ 		return fs.SkipDir
+ 	}

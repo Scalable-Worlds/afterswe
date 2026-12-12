@@ -1,0 +1,7 @@
+{
+ "task": "prek-list-narrow",
+ "project": "prek",
+ "command": "list",
+ "request": "narrow",
+ "k": 1
+}

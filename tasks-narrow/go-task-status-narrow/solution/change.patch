@@ -1,0 +1,35 @@
+diff --git a/status.go b/status.go
+index 21fe861b..24bbf40f 100644
+--- a/status.go
++++ b/status.go
+@@ -2,13 +2,16 @@ package task
+ 
+ import (
+ 	"context"
++	"errors"
+ 	"fmt"
+ 
+ 	"github.com/go-task/task/v3/taskfile/ast"
+ )
+ 
+-// Status returns an error if any the of given tasks is not up-to-date
++// Status returns an error if any of the given tasks is not up-to-date. All
++// tasks are checked, and one error per out-of-date task is reported.
+ func (e *Executor) Status(ctx context.Context, calls ...*Call) error {
++	var outOfDate []error
+ 	for _, call := range calls {
+ 		t, err := e.CompiledTask(call)
+ 		if err != nil {
+@@ -20,10 +23,10 @@ func (e *Executor) Status(ctx context.Context, calls ...*Call) error {
+ 			return err
+ 		}
+ 		if !isUpToDate {
+-			return fmt.Errorf(`task: Task "%s" is not up-to-date`, t.Name())
++			outOfDate = append(outOfDate, fmt.Errorf(`task: Task "%s" is not up-to-date`, t.Name()))
+ 		}
+ 	}
+-	return nil
++	return errors.Join(outOfDate...)
+ }
+ 
+ func (e *Executor) statusOnError(t *ast.Task) error {

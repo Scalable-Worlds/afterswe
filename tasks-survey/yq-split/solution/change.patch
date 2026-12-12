@@ -1,0 +1,20 @@
+diff --git a/pkg/yqlib/printer_writer.go b/pkg/yqlib/printer_writer.go
+index 88d60a0..5251000 100644
+--- a/pkg/yqlib/printer_writer.go
++++ b/pkg/yqlib/printer_writer.go
+@@ -75,11 +75,15 @@ func (sp *multiPrintWriter) GetWriter(node *CandidateNode) (*bufio.Writer, error
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	if info, statErr := os.Stat(name); statErr == nil && !info.IsDir() {
++		log.Warning("split: overwriting existing file %v", name)
++	}
+ 	f, err := os.Create(name)
+ 
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	log.Info("split: wrote %v", name)
+ 	sp.index = sp.index + 1
+ 
+ 	return bufio.NewWriter(f), nil

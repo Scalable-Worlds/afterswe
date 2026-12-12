@@ -1,0 +1,7 @@
+{
+ "task": "zoxide-import-narrow",
+ "project": "zoxide",
+ "command": "import",
+ "request": "narrow",
+ "k": 1
+}

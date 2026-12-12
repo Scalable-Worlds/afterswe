@@ -1,0 +1,7 @@
+{
+ "task": "khard-list-narrow",
+ "project": "khard",
+ "command": "list",
+ "request": "narrow",
+ "k": 1
+}

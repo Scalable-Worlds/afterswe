@@ -1,0 +1,74 @@
+diff --git a/doc/source/scripting.rst b/doc/source/scripting.rst
+index 7dc172d..f5fe78e 100644
+--- a/doc/source/scripting.rst
++++ b/doc/source/scripting.rst
+@@ -11,6 +11,11 @@ contact in the yaml format that is also used for editing.  But if the search
+ terms produce more than one result the ``show`` command first asks the user to
+ select one contact which is unsuitable for scripting.
+ 
++For a group of people, ``khard email --or-search alice bob`` lists addresses
++for contacts matching either search term. Search terms use the usual AND
++matching by default; ``--or-search`` changes that behavior for the email
++command only.
++
+ Specifying output fields
+ ------------------------
+ 
+diff --git a/khard/cli.py b/khard/cli.py
+index bdbd033..ef0ad89 100644
+--- a/khard/cli.py
++++ b/khard/cli.py
+@@ -8,7 +8,7 @@ from .actions import Actions
+ from .exceptions import ConfigError
+ from .contacts import Contact
+ from .config import Config
+-from .query import AndQuery, AnyQuery, parse
++from .query import AndQuery, AnyQuery, OrQuery, parse
+ from .version import version as khard_version
+ 
+ 
+@@ -231,6 +231,9 @@ def create_parsers() -> tuple[argparse.ArgumentParser,
+     email_parser.add_argument(
+         "-p", "--parsable", action="store_true",
+         help="Machine readable format: address\\tname\\ttype")
++    email_parser.add_argument(
++        "--or-search", action="store_true",
++        help="Match contacts containing any search term (useful for groups)")
+     email_parser.add_argument(
+         "--remove-first-line", action="store_true",
+         help="remove \"searching for '' ...\" line from parsable output "
+@@ -409,7 +412,10 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, Config]:
+     if "source_search_terms" in args:
+         args.source_search_terms = AndQuery.reduce(args.source_search_terms)
+     if "search_terms" in args:
+-        args.search_terms = AndQuery.reduce(args.search_terms)
++        if getattr(args, "or_search", False):
++            args.search_terms = OrQuery.reduce(args.search_terms)
++        else:
++            args.search_terms = AndQuery.reduce(args.search_terms)
+     if "target_contact" in args:
+         # Only one of target_contact or target_uid can be set.
+         args.target_contact = args.target_contact or AnyQuery()
+diff --git a/khard/khard.py b/khard/khard.py
+index 6be84fb..735a3df 100644
+--- a/khard/khard.py
++++ b/khard/khard.py
+@@ -835,7 +835,8 @@ def post_address_subcommand(search_terms: Query,
+ 
+ 
+ def email_subcommand(search_terms: Query, vcard_list: list[Contact],
+-                     parsable: bool, remove_first_line: bool) -> ExitStatus:
++                     parsable: bool, remove_first_line: bool,
++                     or_search: bool = False) -> ExitStatus:
+     """Print a mail client friendly contacts table that is compatible with the
+     default format used by mutt.
+     Output format:
+@@ -1169,7 +1170,7 @@ def main(argv: list[str] = sys.argv[1:]) -> ExitStatus:
+         return post_address_subcommand(args.search_terms, vcard_list, args.parsable)
+     elif args.action == "email":
+         return email_subcommand(args.search_terms, vcard_list, args.parsable,
+-                                args.remove_first_line)
++                                args.remove_first_line, args.or_search)
+     elif args.action == "list":
+         return list_subcommand(vcard_list, args.parsable, args.fields)
+ 

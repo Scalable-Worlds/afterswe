@@ -1,0 +1,19 @@
+diff --git a/watson/cli.py b/watson/cli.py
+index 87f8ba0..49415fc 100644
+--- a/watson/cli.py
++++ b/watson/cli.py
+@@ -896,8 +896,13 @@ def report(  # noqa: PLR0912
+ 
+     for project in projects:
+         _print(
+-            "{tab}{project} - {time}".format(
++            "{tab}{project} - {time}{share}".format(
+                 tab=tab,
++                share=(
++                    ""
++                    if aggregated or not report["time"]
++                    else " ({:.0f}%)".format(100 * project["time"] / report["time"])
++                ),
+                 time=style(
+                     "time",
+                     format_timedelta(datetime.timedelta(seconds=project["time"])),

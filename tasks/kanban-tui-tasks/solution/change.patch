@@ -1,0 +1,61 @@
+diff --git a/src/kanban_tui/assets/SKILL.md b/src/kanban_tui/assets/SKILL.md
+index fef38ad..7d9bc1a 100644
+--- a/src/kanban_tui/assets/SKILL.md
++++ b/src/kanban_tui/assets/SKILL.md
+@@ -109,6 +109,7 @@ ktui task list --json
+ - `--column COLUMN_ID`: Tasks in specific column
+ - `--board BOARD_ID`: Tasks on specific board
+ - `--actionable`: Only non-blocked tasks (no unfinished dependencies)
++- `--search TEXT` / `-s TEXT`: Case-insensitive search in task IDs, titles, and descriptions
+ 
+ **Output Fields**: `task_id`, `title`, `description`, `column_id`, `board_id`, `due_date`, `category_id`, `depends_on` (array), `creation_date`
+ 
+diff --git a/src/kanban_tui/cli/task_commands.py b/src/kanban_tui/cli/task_commands.py
+index 2010500..8e8224a 100644
+--- a/src/kanban_tui/cli/task_commands.py
++++ b/src/kanban_tui/cli/task_commands.py
+@@ -54,8 +54,20 @@ def task(app: KanbanTui):
+     type=click.BOOL,
+     help="Show only actionable tasks (not blocked by unfinished dependencies)",
+ )
++@click.option(
++    "--search",
++    "-s",
++    default=None,
++    type=click.STRING,
++    help="Show tasks whose ID, title, or description contains this text (case-insensitive)",
++)
+ def list_tasks(
+-    app: KanbanTui, json: bool, column: None | int, board: None | int, actionable: bool
++    app: KanbanTui,
++    json: bool,
++    column: None | int,
++    board: None | int,
++    actionable: bool,
++    search: str | None,
+ ):
+     """
+     List all tasks on active board, agents should prefer --json flag
+@@ -98,10 +110,22 @@ def list_tasks(
+             )
+         ]
+ 
++    if search:
++        query = search.casefold()
++        tasks = [
++            task
++            for task in tasks
++            if query in str(task.task_id)
++            or query in task.title.casefold()
++            or query in task.description.casefold()
++        ]
++
+     if not tasks and column:
+         print_to_console(f"No tasks in column with column_id = {column}.")
+     elif board and not board_present:
+         print_to_console(f"There is no board with board_id = {board}.")
++    elif not tasks and search:
++        print_to_console(f'No tasks matching "{search}".')
+     elif not tasks:
+         print_to_console("No tasks created yet.")
+ 

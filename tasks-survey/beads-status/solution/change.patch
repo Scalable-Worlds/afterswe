@@ -1,0 +1,28 @@
+diff --git a/cmd/bd/status.go b/cmd/bd/status.go
+index 20404aa8e..162242218 100644
+--- a/cmd/bd/status.go
++++ b/cmd/bd/status.go
+@@ -148,7 +148,14 @@ func renderStatus(stats *types.Statistics, recentActivity *RecentActivitySummary
+ 	} else {
+ 		fmt.Printf("  Blocked:                %d\n", *stats.BlockedIssues)
+ 	}
++	if stats.DeferredIssues > 0 {
++		fmt.Printf("  Deferred:               %s\n", ui.MutedStyle.Render(fmt.Sprintf("%d", stats.DeferredIssues)))
++	}
+ 	fmt.Printf("  Closed:                 %d\n", stats.ClosedIssues)
++	if stats.TotalIssues > 0 {
++		fmt.Printf("  Progress:               %.0f%% closed (%d of %d)\n",
++			float64(stats.ClosedIssues)*100/float64(stats.TotalIssues), stats.ClosedIssues, stats.TotalIssues)
++	}
+ 	if stats.ReadyIssues == nil {
+ 		fmt.Printf("  Ready to Work:          %s\n", ui.MutedStyle.Render("(skipped)"))
+ 	} else {
+@@ -181,7 +188,7 @@ func renderStatus(stats *types.Statistics, recentActivity *RecentActivitySummary
+ 		fmt.Printf("  Issues Updated:         %d\n", recentActivity.IssuesUpdated)
+ 	}
+ 
+-	fmt.Printf("\nFor more details, use 'bd list' to see individual issues.\n")
++	fmt.Printf("\nNext: 'bd ready' for work you can start, 'bd blocked' for what's stuck, 'bd list' for everything.\n")
+ 	fmt.Println()
+ 
+ 	return nil

@@ -1,0 +1,7 @@
+{
+ "task": "git-who-table",
+ "project": "git-who",
+ "command": "table",
+ "request": "open",
+ "k": 1
+}

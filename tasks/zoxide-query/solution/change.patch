@@ -1,0 +1,145 @@
+diff --git a/contrib/completions/_zoxide b/contrib/completions/_zoxide
+index 2f4c9f0..a61e677 100644
+--- a/contrib/completions/_zoxide
++++ b/contrib/completions/_zoxide
+@@ -183,6 +183,8 @@ _arguments "${_arguments_options[@]}" : \
+ ;;
+ (query)
+ _arguments "${_arguments_options[@]}" : \
++'-n+[Maximum number of results to list (requires --list)]:count:_default' \
++'--limit=[Maximum number of results to list (requires --list)]:count:_default' \
+ '--exclude=[Exclude the current directory]:path:_files -/' \
+ '--base-dir=[Only search within this directory]:path:_files -/' \
+ '-a[Show unavailable directories]' \
+diff --git a/contrib/completions/_zoxide.ps1 b/contrib/completions/_zoxide.ps1
+index a76c12c..135a7b8 100644
+--- a/contrib/completions/_zoxide.ps1
++++ b/contrib/completions/_zoxide.ps1
+@@ -154,6 +154,8 @@ Register-ArgumentCompleter -Native -CommandName 'zoxide' -ScriptBlock {
+             break
+         }
+         'zoxide;query' {
++            [CompletionResult]::new('-n', '-n', [CompletionResultType]::ParameterName, 'Maximum number of results to list (requires --list)')
++            [CompletionResult]::new('--limit', '--limit', [CompletionResultType]::ParameterName, 'Maximum number of results to list (requires --list)')
+             [CompletionResult]::new('--exclude', '--exclude', [CompletionResultType]::ParameterName, 'Exclude the current directory')
+             [CompletionResult]::new('--base-dir', '--base-dir', [CompletionResultType]::ParameterName, 'Only search within this directory')
+             [CompletionResult]::new('-a', '-a', [CompletionResultType]::ParameterName, 'Show unavailable directories')
+diff --git a/contrib/completions/zoxide.bash b/contrib/completions/zoxide.bash
+index 1e6fdcf..88c9629 100644
+--- a/contrib/completions/zoxide.bash
++++ b/contrib/completions/zoxide.bash
+@@ -297,12 +297,20 @@ _zoxide() {
+             return 0
+             ;;
+         zoxide__subcmd__query)
+-            opts="-a -i -l -s -h -V --all --interactive --list --score --exclude --base-dir --help --version [KEYWORDS]..."
++            opts="-a -i -l -s -n -h -V --all --interactive --list --score --limit --exclude --base-dir --help --version [KEYWORDS]..."
+             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                 return 0
+             fi
+             case "${prev}" in
++                --limit)
++                    COMPREPLY=($(compgen -f "${cur}"))
++                    return 0
++                    ;;
++                -n)
++                    COMPREPLY=($(compgen -f "${cur}"))
++                    return 0
++                    ;;
+                 --exclude)
+                     COMPREPLY=()
+                     if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+diff --git a/contrib/completions/zoxide.elv b/contrib/completions/zoxide.elv
+index 5ba33fa..3e834b0 100644
+--- a/contrib/completions/zoxide.elv
++++ b/contrib/completions/zoxide.elv
+@@ -136,6 +136,8 @@ set edit:completion:arg-completer[zoxide] = {|@words|
+             cand --version 'Print version'
+         }
+         &'zoxide;query'= {
++            cand -n 'Maximum number of results to list (requires --list)'
++            cand --limit 'Maximum number of results to list (requires --list)'
+             cand --exclude 'Exclude the current directory'
+             cand --base-dir 'Only search within this directory'
+             cand -a 'Show unavailable directories'
+diff --git a/contrib/completions/zoxide.fish b/contrib/completions/zoxide.fish
+index 6d7e5b2..e867d32 100644
+--- a/contrib/completions/zoxide.fish
++++ b/contrib/completions/zoxide.fish
+@@ -83,6 +83,7 @@ pwd\t''"
+ complete -c zoxide -n "__fish_zoxide_using_subcommand init" -l no-cmd -d 'Prevents zoxide from defining the `z` and `zi` commands'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand init" -s h -l help -d 'Print help'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand init" -s V -l version -d 'Print version'
++complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s n -l limit -d 'Maximum number of results to list (requires --list)' -r
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -l exclude -d 'Exclude the current directory' -r -f -a "(__fish_complete_directories)"
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -l base-dir -d 'Only search within this directory' -r -f -a "(__fish_complete_directories)"
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s a -l all -d 'Show unavailable directories'
+diff --git a/contrib/completions/zoxide.nu b/contrib/completions/zoxide.nu
+index 4d07049..3744ca6 100644
+--- a/contrib/completions/zoxide.nu
++++ b/contrib/completions/zoxide.nu
+@@ -116,6 +116,7 @@ module completions {
+     --interactive(-i)         # Use interactive selection
+     --list(-l)                # List all matching directories
+     --score(-s)               # Print score with results
++    --limit(-n): string       # Maximum number of results to list (requires --list)
+     --exclude: path           # Exclude the current directory
+     --base-dir: path          # Only search within this directory
+     --help(-h)                # Print help
+diff --git a/contrib/completions/zoxide.ts b/contrib/completions/zoxide.ts
+index 207da2f..b7103f8 100644
+--- a/contrib/completions/zoxide.ts
++++ b/contrib/completions/zoxide.ts
+@@ -298,6 +298,15 @@ const completion: Fig.Spec = {
+       name: "query",
+       description: "Search for a directory in the database",
+       options: [
++        {
++          name: ["-n", "--limit"],
++          description: "Maximum number of results to list (requires --list)",
++          isRepeatable: true,
++          args: {
++            name: "limit",
++            isOptional: true,
++          },
++        },
+         {
+           name: "--exclude",
+           description: "Exclude the current directory",
+diff --git a/src/cmd/cmd.rs b/src/cmd/cmd.rs
+index 0de2ee5..a8f4b3a 100644
+--- a/src/cmd/cmd.rs
++++ b/src/cmd/cmd.rs
+@@ -190,6 +190,10 @@ pub struct Query {
+     #[clap(long, short)]
+     pub score: bool,
+ 
++    /// Maximum number of results to list (requires --list)
++    #[clap(long, short = 'n', requires = "list", value_name = "count")]
++    pub limit: Option<usize>,
++
+     /// Exclude the current directory
+     #[clap(long, value_hint = ValueHint::DirPath, value_name = "path")]
+     pub exclude: Option<String>,
+diff --git a/src/cmd/query.rs b/src/cmd/query.rs
+index 4b03dff..a8f0238 100644
+--- a/src/cmd/query.rs
++++ b/src/cmd/query.rs
+@@ -55,12 +55,15 @@ impl Query {
+ 
+     fn query_list(&self, stream: &mut Stream, now: Epoch) -> Result<()> {
+         let handle = &mut io::stdout().lock();
+-        while let Some(dir) = stream.next() {
++        let mut remaining = self.limit.unwrap_or(usize::MAX);
++        while remaining > 0 {
++            let Some(dir) = stream.next() else { break };
+             if Some(dir.path.as_ref()) == self.exclude.as_deref() {
+                 continue;
+             }
+             let dir = if self.score { dir.display().with_score(now) } else { dir.display() };
+             writeln!(handle, "{dir}").pipe_exit("stdout")?;
++            remaining -= 1;
+         }
+         Ok(())
+     }

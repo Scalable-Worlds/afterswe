@@ -1,0 +1,13 @@
+diff --git a/src/basic_memory/cli/commands/project.py b/src/basic_memory/cli/commands/project.py
+index d9fac5d..0b5afca 100644
+--- a/src/basic_memory/cli/commands/project.py
++++ b/src/basic_memory/cli/commands/project.py
+@@ -261,7 +261,7 @@ def display_project_info(
+                 recent_table.add_column("Type", style="cyan")
+                 recent_table.add_column("Last Updated", style="green")
+ 
+-                for entity in info.activity.recently_updated[:5]:  # Show top 5
++                for entity in info.activity.recently_updated[:10]:  # Show top 10
+                     updated_at = (
+                         datetime.fromisoformat(entity["updated_at"])
+                         if isinstance(entity["updated_at"], str)

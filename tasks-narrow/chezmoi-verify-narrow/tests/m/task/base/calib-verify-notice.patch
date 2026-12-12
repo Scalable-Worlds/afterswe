@@ -1,0 +1,12 @@
+diff --git a/internal/cmd/verifycmd.go b/internal/cmd/verifycmd.go
+index 3a9191e..fcaa1c7 100644
+--- a/internal/cmd/verifycmd.go
++++ b/internal/cmd/verifycmd.go
+@@ -39,6 +39,7 @@ func (c *Config) newVerifyCmd() *cobra.Command {
+ }
+ 
+ func (c *Config) runVerifyCmd(cmd *cobra.Command, args []string) error {
++	cmd.PrintErrln("verifying")
+ 	errorOnWriteSystem := chezmoi.NewErrorOnWriteSystem(c.destSystem, chezmoi.NewExitWithCodeError(1))
+ 	return c.applyArgs(cmd.Context(), errorOnWriteSystem, c.DestDirAbsPath, args, applyArgsOptions{
+ 		cmd:        cmd,

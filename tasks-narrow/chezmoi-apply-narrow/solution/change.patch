@@ -1,0 +1,136 @@
+diff --git a/assets/chezmoi.io/docs/reference/commands/apply.md b/assets/chezmoi.io/docs/reference/commands/apply.md
+index 68149929..f8090913 100644
+--- a/assets/chezmoi.io/docs/reference/commands/apply.md
++++ b/assets/chezmoi.io/docs/reference/commands/apply.md
+@@ -5,6 +5,10 @@ no targets are specified, the state of all targets are ensured. If a target has
+ been modified since chezmoi last wrote it then the user will be prompted if
+ they want to overwrite the file.
+ 
++Changed file and symlink paths are printed relative to the destination directory. Use
++`--verbose` to show diffs instead. With `--dry-run`, paths describe changes that
++would be made.
++
+ ## Common flags
+ 
+ ### `-x`, `--exclude` *types*
+diff --git a/internal/chezmoi/sourcestate.go b/internal/chezmoi/sourcestate.go
+index 38f14c57..d0aca6b1 100644
+--- a/internal/chezmoi/sourcestate.go
++++ b/internal/chezmoi/sourcestate.go
+@@ -826,6 +826,7 @@ type PreApplyFunc func(targetRelPath RelPath, targetEntryState, lastWrittenEntry
+ type ApplyOptions struct {
+ 	Filter       *EntryTypeFilter
+ 	PreApplyFunc PreApplyFunc
++	OnChange     func(RelPath) error
+ 	Umask        fs.FileMode
+ }
+ 
+@@ -919,8 +920,15 @@ func (s *SourceState) Apply(
+ 	} else if !changed {
+ 		return nil
+ 	}
+-
+-	return PersistentStateSet(persistentState, EntryStateBucket, targetAbsPath.Bytes(), targetEntryState)
++	if err := PersistentStateSet(persistentState, EntryStateBucket, targetAbsPath.Bytes(), targetEntryState); err != nil {
++		return err
++	}
++	_, actualIsDir := actualStateEntry.(*ActualStateDir)
++	if options.OnChange != nil && targetEntryState.Type != EntryStateTypeScript &&
++		targetEntryState.Type != EntryStateTypeDir && !(targetEntryState.Type == EntryStateTypeRemove && actualIsDir) {
++		return options.OnChange(targetRelPath)
++	}
++	return nil
+ }
+ 
+ // Encryption returns s's encryption.
+diff --git a/internal/cmd/applycmd.go b/internal/cmd/applycmd.go
+index 42a29088..ea0fb8bc 100644
+--- a/internal/cmd/applycmd.go
++++ b/internal/cmd/applycmd.go
+@@ -1,6 +1,7 @@
+ package cmd
+ 
+ import (
++	"fmt"
+ 	"github.com/spf13/cobra"
+ 
+ 	"chezmoi.io/chezmoi/v2/internal/chezmoi"
+@@ -39,6 +40,13 @@ func (c *Config) newApplyCmd() *cobra.Command {
+ }
+ 
+ func (c *Config) runApplyCmd(cmd *cobra.Command, args []string) error {
++	var onChange func(chezmoi.RelPath) error
++	if !c.Verbose {
++		onChange = func(path chezmoi.RelPath) error {
++			_, err := fmt.Fprintln(c.stdout, path)
++			return err
++		}
++	}
+ 	return c.applyArgs(cmd.Context(), c.destSystem, c.DestDirAbsPath, args, applyArgsOptions{
+ 		cmd:          cmd,
+ 		filter:       c.apply.filter,
+@@ -47,5 +55,6 @@ func (c *Config) runApplyCmd(cmd *cobra.Command, args []string) error {
+ 		recursive:    c.apply.recursive,
+ 		umask:        c.Umask,
+ 		preApplyFunc: c.defaultPreApplyFunc,
++		onChange:     onChange,
+ 	})
+ }
+diff --git a/internal/cmd/config.go b/internal/cmd/config.go
+index 5cdf1294..ebb951c6 100644
+--- a/internal/cmd/config.go
++++ b/internal/cmd/config.go
+@@ -655,6 +655,7 @@ type applyArgsOptions struct {
+ 	recursive    bool
+ 	umask        fs.FileMode
+ 	preApplyFunc chezmoi.PreApplyFunc
++	onChange     func(chezmoi.RelPath) error
+ }
+ 
+ // applyArgs is the core of all commands that make changes to a target system.
+@@ -747,6 +748,7 @@ func (c *Config) applyArgs(
+ 	applyOptions := chezmoi.ApplyOptions{
+ 		Filter:       options.filter,
+ 		PreApplyFunc: options.preApplyFunc,
++		OnChange:     options.onChange,
+ 		Umask:        options.umask,
+ 	}
+ 
+diff --git a/internal/cmd/testdata/scripts/applypaths.txtar b/internal/cmd/testdata/scripts/applypaths.txtar
+new file mode 100644
+index 00000000..1c627e87
+--- /dev/null
++++ b/internal/cmd/testdata/scripts/applypaths.txtar
+@@ -0,0 +1,16 @@
++# Dry runs report prospective changes, and actual applies report only changes.
++exec chezmoi apply --dry-run
++stdout '^\.file$'
++! exists $HOME/.file
++exec chezmoi apply
++stdout '^\.file$'
++exists $HOME/.file
++exec chezmoi apply
++! stdout .
++
++# Verbose output remains a diff.
++exec chezmoi apply --dry-run --verbose
++! stdout .
++
++-- home/user/.local/share/chezmoi/dot_file --
++contents
+diff --git a/internal/cmd/testdata/scripts/literal.txtar b/internal/cmd/testdata/scripts/literal.txtar
+index fdae2095..b901eb6b 100644
+--- a/internal/cmd/testdata/scripts/literal.txtar
++++ b/internal/cmd/testdata/scripts/literal.txtar
+@@ -3,7 +3,10 @@ exec chezmoi add $HOME${/}dot_file $HOME${/}run_script $HOME${/}symlink_symlink
+ rm $HOME/dot_file $HOME/run_script $HOME/symlink_symlink $HOME/template.tmpl
+ exec chezmoi apply --force
+ ! exists $HOME/.file
+-! stdout .
++stdout '^dot_file$'
++stdout '^run_script$'
++stdout '^symlink_symlink$'
++stdout '^template.tmpl$'
+ ! exists $HOME/symlink
+ ! exists $HOME/template
+ cmp $HOME/dot_file golden/dot_file

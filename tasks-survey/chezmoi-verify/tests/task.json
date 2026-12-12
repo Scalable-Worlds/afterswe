@@ -1,0 +1,7 @@
+{
+ "task": "chezmoi-verify",
+ "project": "chezmoi",
+ "command": "verify",
+ "request": "open",
+ "k": 1
+}

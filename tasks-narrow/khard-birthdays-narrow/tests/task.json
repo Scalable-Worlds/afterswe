@@ -1,0 +1,7 @@
+{
+ "task": "khard-birthdays-narrow",
+ "project": "khard",
+ "command": "birthdays",
+ "request": "narrow",
+ "k": 1
+}

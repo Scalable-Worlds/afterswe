@@ -1,0 +1,7 @@
+{
+ "task": "spec-kit-check-narrow",
+ "project": "spec-kit",
+ "command": "check",
+ "request": "narrow",
+ "k": 1
+}

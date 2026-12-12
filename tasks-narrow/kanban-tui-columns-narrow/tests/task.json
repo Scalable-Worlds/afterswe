@@ -1,0 +1,7 @@
+{
+ "task": "kanban-tui-columns-narrow",
+ "project": "kanban-tui",
+ "command": "columns",
+ "request": "narrow",
+ "k": 1
+}

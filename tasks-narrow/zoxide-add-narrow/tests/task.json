@@ -1,0 +1,7 @@
+{
+ "task": "zoxide-add-narrow",
+ "project": "zoxide",
+ "command": "add",
+ "request": "narrow",
+ "k": 1
+}

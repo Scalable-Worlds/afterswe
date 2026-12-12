@@ -1,0 +1,7 @@
+{
+ "task": "zoxide-remove",
+ "project": "zoxide",
+ "command": "remove",
+ "request": "open",
+ "k": 1
+}

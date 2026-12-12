@@ -1,0 +1,41 @@
+diff --git a/git-cliff/src/main.rs b/git-cliff/src/main.rs
+index 82810bd..6e67dc6 100644
+--- a/git-cliff/src/main.rs
++++ b/git-cliff/src/main.rs
+@@ -21,7 +21,10 @@ fn main() -> Result<()> {
+     } else if args.verbose > 1 {
+         unsafe { env::set_var("RUST_LOG", "trace") };
+     } else if env::var_os("RUST_LOG").is_none() {
+-        unsafe { env::set_var("RUST_LOG", "info") };
++        // Keep stderr clean for `--bumped-version` so scripts only see the
++        // version, while still reporting real errors.
++        let level = if args.bumped_version { "error" } else { "info" };
++        unsafe { env::set_var("RUST_LOG", level) };
+     }
+     logger::init()?;
+ 
+@@ -37,8 +40,10 @@ fn main() -> Result<()> {
+     }
+ 
+     // Check if there is a new version available.
++    // It is skipped for `--bumped-version` as well, so scripts make no network
++    // calls and get no notices on stderr.
+     #[cfg(feature = "update-informer")]
+-    if !args.offline {
++    if !args.offline && !args.bumped_version {
+         git_cliff::check_new_version();
+     }
+ 
+diff --git a/website/docs/usage/bump-version.md b/website/docs/usage/bump-version.md
+index e55b349..8b03f85 100644
+--- a/website/docs/usage/bump-version.md
++++ b/website/docs/usage/bump-version.md
+@@ -42,6 +42,8 @@ You can also calculate and print the next semantic version to `stdout`:
+ git cliff --bumped-version
+ ```
+ 
++This is meant for scripts: only the version is written to `stdout`, followed by a newline. Logs are hidden unless `-v` or `RUST_LOG` is set, and no update check is made. Use `$(git cliff --bumped-version)` to capture it.
++
+ :::tip
+ 
+ You can also get the bumped version [from the context](/docs/usage/print-context) as follows:

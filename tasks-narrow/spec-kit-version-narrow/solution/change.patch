@@ -1,0 +1,41 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 741ce5d..18e2e04 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,12 @@ Recent changes to the Specify CLI and templates are documented here.
+ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+ 
++## [0.1.7] - 2026-12-09
++
++### Added
++
++- Show the invoked executable path in `specify version` output.
++
+ ## [0.1.6] - 2026-02-23
+ 
+ ### Fixed
+diff --git a/pyproject.toml b/pyproject.toml
+index 5f6a2eb..ff327ea 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -1,6 +1,6 @@
+ [project]
+ name = "specify-cli"
+-version = "0.1.6"
++version = "0.1.7"
+ description = "Specify CLI, part of GitHub Spec Kit. A tool to bootstrap your projects for Spec-Driven Development (SDD)."
+ requires-python = ">=3.11"
+ dependencies = [
+diff --git a/src/specify_cli/__init__.py b/src/specify_cli/__init__.py
+index 5651ac7..bfcd9bd 100644
+--- a/src/specify_cli/__init__.py
++++ b/src/specify_cli/__init__.py
+@@ -1692,6 +1692,7 @@ def version():
+     info_table.add_column("Value", style="white")
+ 
+     info_table.add_row("CLI Version", cli_version)
++    info_table.add_row("Executable", os.path.abspath(shutil.which(sys.argv[0]) or sys.argv[0]))
+     info_table.add_row("Template Version", template_version)
+     info_table.add_row("Released", release_date)
+     info_table.add_row("", "")

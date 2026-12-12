@@ -1,0 +1,7 @@
+{
+ "task": "watson-status-narrow",
+ "project": "watson",
+ "command": "status",
+ "request": "narrow",
+ "k": 1
+}

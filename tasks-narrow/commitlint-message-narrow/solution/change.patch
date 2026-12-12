@@ -1,0 +1,53 @@
+diff --git a/@commitlint/config-conventional/src/index.test.ts b/@commitlint/config-conventional/src/index.test.ts
+index 8e22c7d9..38c98aa5 100644
+--- a/@commitlint/config-conventional/src/index.test.ts
++++ b/@commitlint/config-conventional/src/index.test.ts
+@@ -68,7 +68,8 @@ const errors = {
+ 	},
+ 	typeEmpty: {
+ 		level: 2,
+-		message: "type may not be empty",
++		message:
++			"type may not be empty (allowed types: build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test)",
+ 		name: "type-empty",
+ 		valid: false,
+ 	},
+diff --git a/@commitlint/lint/src/lint.test.ts b/@commitlint/lint/src/lint.test.ts
+index 47c47f71..85f915d2 100644
+--- a/@commitlint/lint/src/lint.test.ts
++++ b/@commitlint/lint/src/lint.test.ts
+@@ -563,3 +563,12 @@ test("positive on a non-ASCII type that is in type-enum", async () => {
+ 
+ 	expect(actual.valid).toBe(true);
+ });
++
++test("type-empty failure lists the types allowed by type-enum", async () => {
++	const report = await lint("foo", {
++		"type-empty": [RuleConfigSeverity.Error, "never"],
++		"type-enum": [RuleConfigSeverity.Error, "always", ["feat", "fix"]],
++	});
++	const outcome = report.errors.find((e) => e.name === "type-empty");
++	expect(outcome?.message).toBe("type may not be empty (allowed types: feat, fix)");
++});
+diff --git a/@commitlint/lint/src/lint.ts b/@commitlint/lint/src/lint.ts
+index 6b4330f0..23fe75ea 100644
+--- a/@commitlint/lint/src/lint.ts
++++ b/@commitlint/lint/src/lint.ts
+@@ -154,7 +154,16 @@ export default async function lint(
+ 			}
+ 
+ 			const executableRule = rule as Rule<unknown>;
+-			const [valid, message] = await executableRule(parsed, when, value);
++			let [valid, message] = await executableRule(parsed, when, value);
++
++			// An empty type gives no hint about what to use instead; point at the
++			// configured `type-enum` so users don't have to open the config.
++			if (name === "type-empty" && !valid && when === "never") {
++				const typeEnum = rulesConfig["type-enum"];
++				if (typeEnum && typeEnum[0] > 0 && typeEnum[1] === "always" && Array.isArray(typeEnum[2])) {
++					message = `${message} (allowed types: ${typeEnum[2].join(", ")})`;
++				}
++			}
+ 
+ 			return {
+ 				level,

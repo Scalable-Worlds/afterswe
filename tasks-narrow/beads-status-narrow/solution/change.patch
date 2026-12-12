@@ -1,0 +1,91 @@
+diff --git a/cmd/bd/status.go b/cmd/bd/status.go
+index 20404aa8e..7d5c9b70f 100644
+--- a/cmd/bd/status.go
++++ b/cmd/bd/status.go
+@@ -136,6 +136,10 @@ func renderStatus(stats *types.Statistics, recentActivity *RecentActivitySummary
+ 	fmt.Printf("Summary:\n")
+ 	fmt.Printf("  Total Issues:           %d\n", stats.TotalIssues)
+ 	fmt.Printf("  Open:                   %s\n", ui.RenderPass(fmt.Sprintf("%d", stats.OpenIssues)))
++	if stats.OpenIssuesByPriority != nil {
++		fmt.Printf("  Open by Priority:       P0 %d  P1 %d  P2 %d  P3 %d  P4 %d\n",
++			stats.OpenIssuesByPriority[0], stats.OpenIssuesByPriority[1], stats.OpenIssuesByPriority[2], stats.OpenIssuesByPriority[3], stats.OpenIssuesByPriority[4])
++	}
+ 	fmt.Printf("  In Progress:            %s\n", ui.RenderWarn(fmt.Sprintf("%d", stats.InProgressIssues)))
+ 	// Skip-state is derived from the data itself (nil BlockedIssues/ReadyIssues),
+ 	// not the --no-blocked flag: --assigned recomputes fully-populated stats even
+diff --git a/internal/storage/issueops/statistics.go b/internal/storage/issueops/statistics.go
+index 280851d9b..51fa1814e 100644
+--- a/internal/storage/issueops/statistics.go
++++ b/internal/storage/issueops/statistics.go
+@@ -31,6 +31,17 @@ func ScanIssueCountsInTx(ctx context.Context, tx DBTX, stats *types.Statistics)
+ 	); err != nil {
+ 		return fmt.Errorf("scan issue counts: %w", err)
+ 	}
++	var p0, p1, p2, p3, p4 int
++	if err := tx.QueryRowContext(ctx, `SELECT
++		COALESCE(SUM(CASE WHEN status = 'open' AND priority = 0 THEN 1 ELSE 0 END), 0),
++		COALESCE(SUM(CASE WHEN status = 'open' AND priority = 1 THEN 1 ELSE 0 END), 0),
++		COALESCE(SUM(CASE WHEN status = 'open' AND priority = 2 THEN 1 ELSE 0 END), 0),
++		COALESCE(SUM(CASE WHEN status = 'open' AND priority = 3 THEN 1 ELSE 0 END), 0),
++		COALESCE(SUM(CASE WHEN status = 'open' AND priority = 4 THEN 1 ELSE 0 END), 0)
++	FROM issues`).Scan(&p0, &p1, &p2, &p3, &p4); err != nil {
++		return fmt.Errorf("scan open issue priority counts: %w", err)
++	}
++	stats.OpenIssuesByPriority = map[int]int{0: p0, 1: p1, 2: p2, 3: p3, 4: p4}
+ 	return nil
+ }
+ 
+diff --git a/internal/types/types.go b/internal/types/types.go
+index 823dfece7..924d2a1ea 100644
+--- a/internal/types/types.go
++++ b/internal/types/types.go
+@@ -1872,16 +1872,17 @@ type MoleculeLastActivity struct {
+ 
+ // Statistics provides aggregate metrics
+ type Statistics struct {
+-	TotalIssues             int     `json:"total_issues"`
+-	OpenIssues              int     `json:"open_issues"`
+-	InProgressIssues        int     `json:"in_progress_issues"`
+-	ClosedIssues            int     `json:"closed_issues"`
+-	BlockedIssues           *int    `json:"blocked_issues"`  // nil when --no-blocked skips computation
+-	DeferredIssues          int     `json:"deferred_issues"` // Issues on ice
+-	ReadyIssues             *int    `json:"ready_issues"`    // nil when --no-blocked skips computation (readiness needs the blocked set)
+-	PinnedIssues            int     `json:"pinned_issues"`   // Persistent issues
+-	EpicsEligibleForClosure int     `json:"epics_eligible_for_closure"`
+-	AverageLeadTime         float64 `json:"average_lead_time_hours"`
++	TotalIssues             int         `json:"total_issues"`
++	OpenIssues              int         `json:"open_issues"`
++	OpenIssuesByPriority    map[int]int `json:"open_issues_by_priority"`
++	InProgressIssues        int         `json:"in_progress_issues"`
++	ClosedIssues            int         `json:"closed_issues"`
++	BlockedIssues           *int        `json:"blocked_issues"`  // nil when --no-blocked skips computation
++	DeferredIssues          int         `json:"deferred_issues"` // Issues on ice
++	ReadyIssues             *int        `json:"ready_issues"`    // nil when --no-blocked skips computation (readiness needs the blocked set)
++	PinnedIssues            int         `json:"pinned_issues"`   // Persistent issues
++	EpicsEligibleForClosure int         `json:"epics_eligible_for_closure"`
++	AverageLeadTime         float64     `json:"average_lead_time_hours"`
+ }
+ 
+ // IssueFilter is used to filter issue queries
+diff --git a/internal/workapi/stats.go b/internal/workapi/stats.go
+index 5ba37e558..8707a5115 100644
+--- a/internal/workapi/stats.go
++++ b/internal/workapi/stats.go
+@@ -68,6 +68,7 @@ func BuildStatsAssigneeWorkFilter(assignee string) types.WorkFilter {
+ // publish an inconsistency as data.
+ func FoldStatsAssigneeSummary(issues []*types.Issue, readyCount int) types.Statistics {
+ 	stats := types.Statistics{}
++	stats.OpenIssuesByPriority = map[int]int{0: 0, 1: 0, 2: 0, 3: 0, 4: 0}
+ 
+ 	blocked := 0
+ 	for _, issue := range issues {
+@@ -78,6 +79,9 @@ func FoldStatsAssigneeSummary(issues []*types.Issue, readyCount int) types.Stati
+ 		switch issue.Status {
+ 		case types.StatusOpen:
+ 			stats.OpenIssues++
++			if issue.Priority >= 0 && issue.Priority <= 4 {
++				stats.OpenIssuesByPriority[issue.Priority]++
++			}
+ 		case types.StatusInProgress:
+ 			stats.InProgressIssues++
+ 		case types.StatusBlocked:

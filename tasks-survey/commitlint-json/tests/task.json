@@ -1,0 +1,7 @@
+{
+ "task": "commitlint-json",
+ "project": "commitlint",
+ "command": "json",
+ "request": "open",
+ "k": 1
+}

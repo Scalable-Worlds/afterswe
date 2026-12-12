@@ -1,0 +1,7 @@
+{
+ "task": "dotbins-status-narrow",
+ "project": "dotbins",
+ "command": "status",
+ "request": "narrow",
+ "k": 1
+}

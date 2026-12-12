@@ -1,0 +1,86 @@
+# dotbins configuration for the fixture
+tools_dir: ~/.dotbins
+
+platforms:
+  linux:
+    - amd64
+    - arm64
+  macos:
+    - arm64
+
+tools:
+  ripgrep:
+    repo: BurntSushi/ripgrep
+    binary_name: rg
+    shell_code: |
+      alias grep="rg"
+  bat:
+    repo: sharkdp/bat
+    shell_code: |
+      alias cat="bat --plain --paging=never"
+  fd: sharkdp/fd
+  fzf:
+    repo: junegunn/fzf
+    shell_code:
+      bash: eval "$(fzf --bash)"
+      zsh: source <(fzf --zsh)
+  zoxide:
+    repo: ajeetdsouza/zoxide
+    shell_code: |
+      eval "$(zoxide init __DOTBINS_SHELL__)"
+  eza: eza-community/eza
+  delta: dandavison/delta
+  lazygit: jesseduffield/lazygit
+  starship:
+    repo: starship/starship
+    shell_code: |
+      eval "$(starship init __DOTBINS_SHELL__)"
+  direnv:
+    repo: direnv/direnv
+    asset_patterns:
+      linux: direnv.linux-{arch}
+      macos: direnv.darwin-{arch}
+  jq:
+    repo: jqlang/jq
+    tag: jq-1.7.1
+    asset_patterns:
+      linux: jq-linux-{arch}
+      macos: jq-macos-{arch}
+  yq:
+    repo: mikefarah/yq
+    asset_patterns: yq_{platform}_{arch}.tar.gz
+  gh:
+    repo: cli/cli
+    binary_name: gh
+    path_in_archive: gh_*/bin/gh
+  just: casey/just
+  hyperfine: sharkdp/hyperfine
+  dust: bootandy/dust
+  duf: muesli/duf
+  btop: aristocratos/btop
+  bottom:
+    repo: ClementTsang/bottom
+    binary_name: btm
+  git-lfs: git-lfs/git-lfs
+  micro: zyedidia/micro
+  neovim:
+    repo: neovim/neovim
+    binary_name: nvim
+    path_in_archive: nvim-*/bin/nvim
+  uv:
+    repo: astral-sh/uv
+    binary_name: [uv, uvx]
+  ruff: astral-sh/ruff
+  atuin:
+    repo: atuinsh/atuin
+    shell_code: |
+      eval "$(atuin init __DOTBINS_SHELL__)"
+  tealdeer:
+    repo: tealdeer-rs/tealdeer
+    binary_name: tldr
+  sd: chmln/sd
+  xh: ducaale/xh
+  procs: dalance/procs
+  croc:
+    repo: schollz/croc
+    tag: v10.0.0

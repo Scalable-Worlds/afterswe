@@ -1,0 +1,38 @@
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+index b85bec8..f4f0f68 100644
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -828,12 +828,16 @@ def test_done_recurring(
+     todo_factory: Callable,
+     todos: Callable,
+ ) -> None:
+-    rrule = "FREQ=DAILY;UNTIL=20990315T020000Z"
+-    todo = todo_factory(rrule=rrule)
++    rrule = "FREQ=DAILY"
++    today = datetime.date.today()
++    todo = todo_factory(rrule=rrule, due=today)
+ 
+     result = runner.invoke(cli, ["done", "1"])
+     assert not result.exception
+ 
++    next_due = today + datetime.timedelta(days=1)
++    assert f"Created todo 2 due {next_due.isoformat()}" in result.output
++
+     all_todos = todos(status="ANY")
+     todo = next(all_todos)
+     assert todo.percent_complete == 100
+diff --git a/todoman/cli.py b/todoman/cli.py
+index 5d7a44f..c288b3b 100644
+--- a/todoman/cli.py
++++ b/todoman/cli.py
+@@ -569,6 +569,10 @@ def done(ctx: AppContext, todos: list[Todo]) -> None:
+         todo.complete()
+         ctx.db.save(todo)
+         click.echo(ctx.formatter.detailed(todo))
++        if ctx.formatter_class != formatters.PorcelainFormatter:
++            for related in todo.related:
++                due = ctx.formatter.format_datetime(related.due) or "(no due date)"
++                click.echo(f"Created todo {related.id} due {due}")
+ 
+ 
+ @cli.command()
