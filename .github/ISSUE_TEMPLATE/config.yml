@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Private benchmark disclosure instructions
-    url: https://github.com/Scalable-Worlds/afterswe-bench#canary
+    url: https://github.com/Scalable-Worlds/afterswe#canary
     about: Email contact@scalableworlds.ai directly if a report requires sharing probes, baselines or full trajectories.
