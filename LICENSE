@@ -19,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-This licence covers the files of this repository that belong to no upstream
-project: report.py, README.md, PROVENANCE.md, CITATION.cff, dataset.toml,
-registry.json and .github/. Each folder under tasks/, tasks-survey/ and
-tasks-narrow/ carries its own LICENSE: the licence of the upstream project it is
-built from, under which the folder's own material is also offered (see
-PROVENANCE.md).

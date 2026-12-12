@@ -19,6 +19,8 @@ change of a task is a patch to that source and is offered under the same licence
 
 The licences were read from the licence files at each pinned commit and checked against each
 project's own declaration (package metadata) where GitHub's detection could not classify the file.
+None of the projects under Apache-2.0 (dotbins, sqlite-utils, and git-cliff and worktrunk, which
+are dual-licensed) has a `NOTICE` file at its pinned commit.
 
 | Project | Upstream repository | Pinned commit | SPDX licence | Licence file | Open tasks |
 |---|---|---|---|---|---|
