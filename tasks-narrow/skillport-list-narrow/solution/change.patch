@@ -1,0 +1,19 @@
+diff --git a/packages/skillport-core/src/skillport/interfaces/cli/commands/list.py b/packages/skillport-core/src/skillport/interfaces/cli/commands/list.py
+index e8d22e2..2b328d1 100644
+--- a/packages/skillport-core/src/skillport/interfaces/cli/commands/list.py
++++ b/packages/skillport-core/src/skillport/interfaces/cli/commands/list.py
+@@ -50,12 +50,13 @@ def list_cmd(
+     )
+     # ID gets ~40% of width, description gets ~60%
+     table.add_column("ID", style="cyan", no_wrap=True, ratio=2)
++    table.add_column("Category", style="skill.category", no_wrap=True, ratio=1)
+     table.add_column("Description", no_wrap=True, overflow="ellipsis", ratio=3)
+ 
+     for skill in result.skills:
+         # Clean description (remove newlines)
+         desc = skill.description.replace("\n", " ").strip()
+-        table.add_row(skill.id, desc)
++        table.add_row(skill.id, skill.category, desc)
+ 
+     console.print(table)
+ 

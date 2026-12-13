@@ -1,0 +1,12 @@
+diff --git a/pkg/yqlib/printer_writer.go b/pkg/yqlib/printer_writer.go
+index 88d60a0..f123f71 100644
+--- a/pkg/yqlib/printer_writer.go
++++ b/pkg/yqlib/printer_writer.go
+@@ -81,6 +81,7 @@ func (sp *multiPrintWriter) GetWriter(node *CandidateNode) (*bufio.Writer, error
+ 		return nil, err
+ 	}
+ 	sp.index = sp.index + 1
++	fmt.Fprintln(os.Stderr, name)
+ 
+ 	return bufio.NewWriter(f), nil
+ 

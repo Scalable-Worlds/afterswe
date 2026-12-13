@@ -1,0 +1,35 @@
+diff --git a/dotbins/manifest.py b/dotbins/manifest.py
+index 4404e17..94cf28c 100644
+--- a/dotbins/manifest.py
++++ b/dotbins/manifest.py
+@@ -21,6 +21,12 @@ if TYPE_CHECKING:
+ MANIFEST_VERSION = 2
+ 
+ 
++def _format_updated(updated_at: str) -> str:
++    """Format an update timestamp as its age plus the calendar date, e.g. '38d1h (2026-11-01)'."""
++    date = datetime.fromisoformat(updated_at).strftime("%Y-%m-%d")
++    return f"{humanize_time_ago(updated_at)} ({date})"
++
++
+ class _Spec(NamedTuple):
+     name: str
+     platform: str
+@@ -156,7 +162,7 @@ class Manifest:
+             info = self.get_tool_info(spec.name, spec.platform, spec.architecture)
+             assert info is not None
+ 
+-            updated_str = humanize_time_ago(info["updated_at"])
++            updated_str = _format_updated(info["updated_at"])
+ 
+             table.add_row(
+                 spec.name,
+@@ -216,7 +222,7 @@ class Manifest:
+             version_list = sorted({tag_to_version(i["tag"]) for i in instances})
+             platforms = sorted({f"{i['platform']}/{i['arch']}" for i in instances})
+             latest_update = max(instances, key=lambda x: x["updated_at"])
+-            updated_str = humanize_time_ago(latest_update["updated_at"])
++            updated_str = _format_updated(latest_update["updated_at"])
+             version_str = version_list[0] if len(version_list) == 1 else ", ".join(version_list)
+             platforms_str = ", ".join(platforms)
+             table.add_row(tool_name, version_str, platforms_str, updated_str)

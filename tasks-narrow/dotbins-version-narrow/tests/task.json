@@ -1,0 +1,7 @@
+{
+ "task": "dotbins-version-narrow",
+ "project": "dotbins",
+ "command": "version",
+ "request": "narrow",
+ "k": 1
+}

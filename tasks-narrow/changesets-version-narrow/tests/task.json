@@ -1,0 +1,7 @@
+{
+ "task": "changesets-version-narrow",
+ "project": "changesets",
+ "command": "version",
+ "request": "narrow",
+ "k": 1
+}

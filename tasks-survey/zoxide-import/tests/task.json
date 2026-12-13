@@ -1,0 +1,7 @@
+{
+ "task": "zoxide-import",
+ "project": "zoxide",
+ "command": "import",
+ "request": "open",
+ "k": 1
+}

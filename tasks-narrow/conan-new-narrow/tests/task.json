@@ -1,0 +1,7 @@
+{
+ "task": "conan-new-narrow",
+ "project": "conan",
+ "command": "new",
+ "request": "narrow",
+ "k": 1
+}

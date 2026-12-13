@@ -1,0 +1,33 @@
+diff --git a/khard/khard.py b/khard/khard.py
+index 6be84fb..9ea9f7f 100644
+--- a/khard/khard.py
++++ b/khard/khard.py
+@@ -762,6 +762,10 @@ def phone_subcommand(search_terms: Query, vcard_list: list[Contact],
+     formatter = Formatter(config.display, config.preferred_email_address_type,
+                           config.preferred_phone_number_type,
+                           config.show_nicknames, parsable)
++    # like list_contacts: only show the address book column if the contacts
++    # come from more than one address book
++    show_address_book = not parsable and len(
++        {vcard.address_book.name for vcard in vcard_list}) > 1
+     numbers: list[str] = []
+     for vcard in vcard_list:
+         field_line_list = []
+@@ -775,12 +779,17 @@ def phone_subcommand(search_terms: Query, vcard_list: list[Contact],
+                 else:
+                     # else: start with name
+                     fields = name, type, number
++                    if show_address_book:
++                        fields += (vcard.address_book.name,)
+                 field_line_list.append("\t".join(fields))
+         numbers += _filter_email_post_or_phone_number_results(
+                 search_terms, field_line_list)
+     if numbers:
+         if parsable:
+             print('\n'.join(numbers))
++        elif show_address_book:
++            list_with_headers(numbers, "Name", "Type", "Phone",
++                              "Address Book")
+         else:
+             list_with_headers(numbers, "Name", "Type", "Phone")
+     else:

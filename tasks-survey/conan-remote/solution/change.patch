@@ -1,0 +1,60 @@
+diff --git a/conan/cli/commands/remote.py b/conan/cli/commands/remote.py
+index 8cd437110..a973e22ba 100644
+--- a/conan/cli/commands/remote.py
++++ b/conan/cli/commands/remote.py
+@@ -58,8 +58,30 @@ def remote_list(conan_api: ConanAPI, parser, subparser, *args):
+     """
+     List current remotes.
+     """
+-    parser.parse_args(*args)
+-    return conan_api.remotes.list(only_enabled=False)
++    subparser.add_argument("--verbose", action="store_true",
++                           help="Show extra details for each remote: type, login status and "
++                                "allowed packages. Only available with the text format")
++    args = parser.parse_args(*args)
++    remotes = conan_api.remotes.list(only_enabled=False)
++    if not args.verbose:
++        return remotes
++    if getattr(args, "format", None) == "json":
++        raise ConanException("--verbose is not supported with --format=json")
++    for r in remotes:
++        cli_out_write(str(r))
++        remote_type = r.remote_type or "rest"
++        cli_out_write(f"    Type: {remote_type}")
++        user_info = conan_api.remotes.user_info(r)
++        if user_info["user_name"] is None:
++            login = "not logged in (anonymous)"
++        else:
++            auth = "authenticated" if user_info["authenticated"] else "anonymous"
++            login = f"{user_info['user_name']} ({auth})"
++        cli_out_write(f"    Login: {login}")
++        allowed = ", ".join(r.allowed_packages) if r.allowed_packages else "any"
++        cli_out_write(f"    Allowed packages: {allowed}")
++    # Details have already been written, so the formatter has nothing left to print
++    return []
+ 
+ 
+ @conan_subcommand()
+diff --git a/test/integration/command/remote_test.py b/test/integration/command/remote_test.py
+index d9b484f7e..282ae067e 100644
+--- a/test/integration/command/remote_test.py
++++ b/test/integration/command/remote_test.py
+@@ -52,6 +52,18 @@ class RemoteServerTest(unittest.TestCase):
+         output = str(self.client.out)
+         self.assertIn("remote1: http://", output.splitlines()[0])
+ 
++    def test_list_verbose(self):
++        self.client.run("remote add origin https://myurl -ap pkg/*")
++        self.client.run("remote list --verbose")
++        out = self.client.out
++        self.assertIn("origin: https://myurl [Verify SSL: True, Enabled: True, Allowed packages: pkg/*]", out)
++        self.assertIn("    Type: rest", out)
++        self.assertIn("    Login: not logged in (anonymous)", out)
++        self.assertIn("    Allowed packages: any", out)
++
++        self.client.run("remote list --verbose --format=json", assert_error=True)
++        self.assertIn("--verbose is not supported with --format=json", self.client.out)
++
+     def test_remove_remote(self):
+         self.client.run("remote list")
+         self.assertIn("remote0: http://", self.client.out)

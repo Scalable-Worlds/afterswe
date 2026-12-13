@@ -1,0 +1,14 @@
+diff --git a/src/cli.ts b/src/cli.ts
+index 3025053..27b7ffe 100644
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -325,7 +325,8 @@ function formatPlainTaskListRow(task: Task, options: { includeStatus?: boolean }
+ 	const statusIndicator = options.includeStatus && task.status ? ` (${task.status})` : "";
+ 	const acceptanceCriteria = formatAcceptanceCriteriaSummarySuffix(task);
+ 	const dueDate = task.dueDate ? ` (due ${formatUtcDateForDisplay(task.dueDate)})` : "";
+-	return `  ${priorityIndicator}${typeIndicator}${task.id} - ${task.title}${statusIndicator}${acceptanceCriteria}${dueDate}`;
++	const assignees = task.assignee.length > 0 ? ` (${task.assignee.join(", ")})` : "";
++	return `  ${priorityIndicator}${typeIndicator}${task.id} - ${task.title}${statusIndicator}${acceptanceCriteria}${dueDate}${assignees}`;
+ }
+ 
+ async function normalizeCliStatusList(core: Core, values: string[], optionName: string): Promise<string[] | null> {

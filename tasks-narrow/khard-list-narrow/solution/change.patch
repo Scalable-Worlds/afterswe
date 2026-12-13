@@ -1,0 +1,170 @@
+diff --git a/khard/formatter.py b/khard/formatter.py
+index c7a7a18..23d2c8c 100644
+--- a/khard/formatter.py
++++ b/khard/formatter.py
+@@ -1,6 +1,7 @@
+ """Formatting and sorting of contacts"""
+ 
+ from .contacts import Contact
++from .helpers.typing import list_to_string
+ 
+ 
+ class Formatter:
+@@ -74,6 +75,12 @@ class Formatter:
+                 return self.format_labeled_field(vcard.impp, [])
+         if field == 'kind':
+             return vcard.kind
++        if field == 'organisation':
++            if vcard.organisations:
++                org = vcard.organisations[0]
++                if isinstance(org, dict):
++                    org = list(org.values())[0]
++                return list_to_string(org, ", ")
+         return ""
+ 
+     @staticmethod
+diff --git a/khard/khard.py b/khard/khard.py
+index 6be84fb..bcff348 100644
+--- a/khard/khard.py
++++ b/khard/khard.py
+@@ -171,7 +171,7 @@ def list_contacts(vcard_list: list[Contact], fields: Iterable[str] = (),
+             selected_kinds.add(contact.kind)
+     table = []
+     # default table header
+-    table_header = ["index", "name", "phone", "email"]
++    table_header = ["index", "name", "organisation", "phone", "email"]
+     plural = ""
+     if config.show_kinds or len(selected_kinds) > 1 or Contact._default_kind not in selected_kinds:
+         table_header.append("kind")
+@@ -205,7 +205,8 @@ def list_contacts(vcard_list: list[Contact], fields: Iterable[str] = (),
+         for field in table_header:
+             if field == 'index':
+                 row.append(str(index + 1))
+-            elif field in ['name', 'phone', 'email', 'kind', 'impp']:
++            elif field in ['name', 'organisation', 'phone', 'email', 'kind',
++                           'impp']:
+                 row.append(formatter.get_special_field(vcard, field))
+             elif field == 'uid':
+                 if parsable:
+diff --git a/test/test_command_line_interface.py b/test/test_command_line_interface.py
+index 48f660c..21841fc 100644
+--- a/test/test_command_line_interface.py
++++ b/test/test_command_line_interface.py
+@@ -66,14 +66,16 @@ class ListingCommands(unittest.TestCase):
+         text = [line.strip() for line in stdout.getvalue().splitlines()]
+         expected = [
+             "Address book: foo",
+-            "Index    Name              Phone                "
++            "Index    Name              Organisation    Phone                "
+             "Email                     Uid",
+-            "1        second contact    voice: 0123456789    "
++            "1        second contact                    voice: 0123456789    "
+             "home: user@example.com    testuid1",
+-            "2        text birthday                          "
+-            "                          testuid3",
+-            "3        third contact                          "
+-            "                          testuid2"]
++            "2        text birthday                            "
++            "                                        "
++            "testuid3",
++            "3        third contact                            "
++            "                                        "
++            "testuid2"]
+         self.assertListEqual(text, expected)
+ 
+     def test_ls_fields_like_email(self):
+@@ -143,9 +145,9 @@ class ListingCommands(unittest.TestCase):
+         text2 = [line.strip() for line in stdout2.getvalue().splitlines()]
+         expected = [
+             "Address book: foo",
+-            "Index    Name              Phone                "
++            "Index    Name              Organisation    Phone                "
+             "Email                     Uid",
+-            "1        second contact    voice: 0123456789    "
++            "1        second contact                    voice: 0123456789    "
+             "home: user@example.com    testuid1"]
+         self.assertListEqual(text1, expected)
+         self.assertListEqual(text2, expected)
+@@ -157,9 +159,9 @@ class ListingCommands(unittest.TestCase):
+         text2 = [line.strip() for line in stdout2.getvalue().splitlines()]
+         expected = [
+             "Address book: foo",
+-            "Index    Name              Phone                "
++            "Index    Name              Organisation    Phone                "
+             "Email                     Uid",
+-            "1        second contact    voice: 0123456789    "
++            "1        second contact                    voice: 0123456789    "
+             "home: user@example.com    testuid1"]
+         self.assertListEqual(text1, expected)
+         self.assertListEqual(text2, expected)
+@@ -220,9 +222,12 @@ class ListingCommands(unittest.TestCase):
+         text = [line.rstrip() for line in stdout.getvalue().splitlines()]
+         expected = [
+             "Address book: tmp",
+-            "Index    Name              Phone    Email    Kind          Uid",
+-            "1        ACME Inc.                           org           4",
+-            "2        Wile E. Coyote                      individual    1"]
++            "Index    Name              Organisation    Phone  "
++            "  Email    Kind          Uid",
++            "1        ACME Inc.         ACME Inc.              "
++            "           org           4",
++            "2        Wile E. Coyote    ACME Inc.              "
++            "           individual    1"]
+         self.assertListEqual(expected, text)
+ 
+     def test_non_individual_kind(self):
+@@ -231,8 +236,10 @@ class ListingCommands(unittest.TestCase):
+         text = [line.rstrip() for line in stdout.getvalue().splitlines()]
+         expected = [
+             "Address book: tmp",
+-            "Index    Name         Phone    Email    Kind    Uid",
+-            "1        ACME Inc.                      org     4"]
++            "Index    Name         Organisation    Phone    "
++            "Email    Kind    Uid",
++            "1        ACME Inc.    ACME Inc.                   "
++            "      org     4"]
+         self.assertListEqual(expected, text)
+ 
+ 
+@@ -244,8 +251,9 @@ class ListingCommands2(unittest.TestCase):
+         text = [line.strip() for line in stdout.getvalue().splitlines()]
+         expect = [
+             "Address book: tmp",
+-            "Index    Name       Phone             Email    Uid",
+-            "1        bug 195    cell: 67545678             b"]
++            "Index    Name       Organisation    Phone         "
++            "    Email    Uid",
++            "1        bug 195                    cell: 67545678             b"]
+         self.assertListEqual(text, expect)
+ 
+     def test_list_bug_243_part_1(self):
+@@ -255,9 +263,9 @@ class ListingCommands2(unittest.TestCase):
+         text = [line.strip() for line in stdout.getvalue().splitlines()]
+         expect = [
+             "Address book: tmp",
+-            "Index    Name                     Phone    "
++            "Index    Name                     Organisation    Phone    "
+             "Email                        Uid",
+-            "1        contact with category             "
++            "1        contact with category                             "
+             "internet: foo@example.org    c",
+         ]
+         self.assertListEqual(text, expect)
+@@ -280,11 +288,14 @@ class ListingCommands2(unittest.TestCase):
+             stdout = run_main('list', 'mike')
+         text = [line.strip() for line in stdout.getvalue().splitlines()]
+         expect = ['Address book: tmp',
+-                  'Index    Name             Phone    Email                   '
++                  'Index    Name             Organisation    Phone   '
++                  ' Email                   '
+                   'Uid',
+-                  '1        Michael Smith             pref: ms@example.org    '
++                  '1        Michael Smith                            '
++                  ' pref: ms@example.org    '
+                   'issue251part1',
+-                  '2        Mike Jones                pref: mj@example.org    '
++                  '2        Mike Jones                               '
++                  ' pref: mj@example.org    '
+                   'issue251part2']
+         self.assertListEqual(text, expect)
+ 

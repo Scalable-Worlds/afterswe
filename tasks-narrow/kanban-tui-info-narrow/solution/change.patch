@@ -1,0 +1,32 @@
+diff --git a/src/kanban_tui/utils.py b/src/kanban_tui/utils.py
+index d8d2ffa..c6c3ded 100644
+--- a/src/kanban_tui/utils.py
++++ b/src/kanban_tui/utils.py
+@@ -542,6 +542,18 @@ def create_xdg_table_string(path: Path) -> str:
+     return f"[yellow]{path}[/] {path_exists}"
+ 
+ 
++def get_effective_database_path() -> Path:
++    """Resolve the database the app actually opens, mirroring app startup:
++    an existing config file wins, otherwise the env var / default is used."""
++    from kanban_tui.config import Settings
++
++    config_from_env = os.getenv("KANBAN_TUI_CONFIG_FILE")
++    conf_file = Path(config_from_env).resolve() if config_from_env else CONFIG_FILE
++    if conf_file.exists():
++        return Path(Settings().backend.sqlite_settings.database_path)
++    return Path(os.getenv("KANBAN_TUI_DATABASE_FILE", DATABASE_FILE))
++
++
+ def build_info_table() -> Table:
+     table = Table(
+         title="[yellow]kanban-tui[/] xdg file and skill locations", show_header=False
+@@ -562,7 +574,7 @@ def build_info_table() -> Table:
+     # Data Paths
+     table.add_row("[blue]data files[/]", end_section=True)
+     data_table = Table(show_header=False, show_edge=False)
+-    data_table.add_row("Normal", create_xdg_table_string(DATABASE_FILE))
++    data_table.add_row("Normal", create_xdg_table_string(get_effective_database_path()))
+     data_table.add_row(
+         "Demo", create_xdg_table_string(DEMO_DATABASE_FILE), end_section=True
+     )

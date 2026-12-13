@@ -1,0 +1,113 @@
+diff --git a/.github/ISSUE_TEMPLATE/bug_report_v4.md b/.github/ISSUE_TEMPLATE/bug_report_v4.md
+index e9d7b14..a9e8fee 100644
+--- a/.github/ISSUE_TEMPLATE/bug_report_v4.md
++++ b/.github/ISSUE_TEMPLATE/bug_report_v4.md
+@@ -12,8 +12,10 @@ A clear and concise description of what the bug is.
+ 
+ Note that any how to questions should be posted in the discussion board and not raised as an issue.
+ 
+-Version of yq: 4.X.X
+-Operating system: mac/linux/windows/....
++Output of `yq --version`:
++```
++paste output here
++```
+ Installed via: docker/binary release/homebrew/snap/...
+ 
+ **Input Yaml**
+diff --git a/cmd/version.go b/cmd/version.go
+index 1fe987e..169334c 100644
+--- a/cmd/version.go
++++ b/cmd/version.go
+@@ -2,6 +2,8 @@ package cmd
+ 
+ import (
+ 	"fmt"
++	"runtime"
++	"runtime/debug"
+ 	"strings"
+ )
+ 
+@@ -25,7 +27,20 @@ const ProductName = "yq"
+ // GetVersionDisplay composes the parts of the version in a way that's suitable
+ // for displaying to humans.
+ func GetVersionDisplay() string {
+-	return fmt.Sprintf("yq (https://github.com/mikefarah/yq/) version %s\n", getHumanVersion())
++	result := fmt.Sprintf("yq (https://github.com/mikefarah/yq/) version %s\nPlatform: %s/%s\nGo version: %s\n", getHumanVersion(), runtime.GOOS, runtime.GOARCH, runtime.Version())
++	if info, ok := debug.ReadBuildInfo(); ok {
++		for _, setting := range info.Settings {
++			switch setting.Key {
++			case "vcs.revision":
++				result += fmt.Sprintf("Build revision: %s\n", setting.Value)
++			case "vcs.time":
++				result += fmt.Sprintf("Build time: %s\n", setting.Value)
++			case "vcs.modified":
++				result += fmt.Sprintf("Build modified: %s\n", setting.Value)
++			}
++		}
++	}
++	return result
+ }
+ 
+ func getHumanVersion() string {
+diff --git a/cmd/version_test.go b/cmd/version_test.go
+index 1ffc64a..560c49b 100644
+--- a/cmd/version_test.go
++++ b/cmd/version_test.go
+@@ -1,13 +1,17 @@
+ package cmd
+ 
+-import "testing"
++import (
++	"runtime"
++	"strings"
++	"testing"
++)
+ 
+ func TestGetVersionDisplay(t *testing.T) {
+ 	var expectedVersion = ProductName + " (https://github.com/mikefarah/yq/) version " + Version
+ 	if VersionPrerelease != "" {
+ 		expectedVersion = expectedVersion + "-" + VersionPrerelease
+ 	}
+-	expectedVersion = expectedVersion + "\n"
++	expectedVersion += "\nPlatform: " + runtime.GOOS + "/" + runtime.GOARCH + "\nGo version: " + runtime.Version() + "\n"
+ 	tests := []struct {
+ 		name string
+ 		want string
+@@ -18,13 +22,15 @@ func TestGetVersionDisplay(t *testing.T) {
+ 		},
+ 	}
+ 	for _, tt := range tests {
+-		if got := GetVersionDisplay(); got != tt.want {
++		if got := GetVersionDisplay(); !strings.HasPrefix(got, tt.want) {
+ 			t.Errorf("%q. GetVersionDisplay() = %v, want %v", tt.name, got, tt.want)
+ 		}
+ 	}
+ }
+ 
+ func Test_getHumanVersion(t *testing.T) {
++	oldDescribe, oldCommit := GitDescribe, GitCommit
++	t.Cleanup(func() { GitDescribe, GitCommit = oldDescribe, oldCommit })
+ 	GitDescribe = "e42813d"
+ 	GitCommit = "e42813d+CHANGES"
+ 	var wanted string
+diff --git a/scripts/bump-version.sh b/scripts/bump-version.sh
+index b8f472c..e7de150 100755
+--- a/scripts/bump-version.sh
++++ b/scripts/bump-version.sh
+@@ -18,7 +18,7 @@ echo "Updating from $previousVersion to $version"
+ sed -i "s/\(.*Version =\).*/\1 \"$version\"/" cmd/version.go
+ 
+ go build .
+-actualVersion=$(./yq --version)
++actualVersion=$(./yq --version | head -n 1)
+ 
+ if [ "$actualVersion" != "yq (https://github.com/mikefarah/yq/) version $version" ]; then
+     echo "Failed to update version.go"
+@@ -50,4 +50,4 @@ fi
+ git add cmd/version.go snap/snapcraft.yaml
+ git commit -m 'Bumping version'
+ git tag $version
+-git tag -f v4
+\ No newline at end of file
++git tag -f v4

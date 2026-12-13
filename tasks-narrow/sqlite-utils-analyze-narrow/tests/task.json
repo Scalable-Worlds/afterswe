@@ -1,0 +1,7 @@
+{
+ "task": "sqlite-utils-analyze-narrow",
+ "project": "sqlite-utils",
+ "command": "analyze",
+ "request": "narrow",
+ "k": 1
+}

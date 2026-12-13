@@ -1,0 +1,87 @@
+diff --git a/docs/cli.rst b/docs/cli.rst
+index 78c33b8..46c2c26 100644
+--- a/docs/cli.rst
++++ b/docs/cli.rst
+@@ -859,16 +859,16 @@ The ``indexes`` command lists any indexes configured for the database:
+ 
+ .. code-block:: output
+ 
+-    table                             index_name                                                seqno    cid  name                 desc  coll      key
+-    --------------------------------  ------------------------------------------------------  -------  -----  -----------------  ------  ------  -----
+-    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_combined_key             0     12  combined_key            0  BINARY      1
+-    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_country_or_region        0      1  country_or_region       0  BINARY      1
+-    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_province_or_state        0      2  province_or_state       0  BINARY      1
+-    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_day                      0      0  day                     0  BINARY      1
+-    ny_times_us_counties              idx_ny_times_us_counties_date                                 0      0  date                    1  BINARY      1
+-    ny_times_us_counties              idx_ny_times_us_counties_fips                                 0      3  fips                    0  BINARY      1
+-    ny_times_us_counties              idx_ny_times_us_counties_county                               0      1  county                  0  BINARY      1
+-    ny_times_us_counties              idx_ny_times_us_counties_state                                0      2  state                   0  BINARY      1
++    table                             index_name                                              unique    seqno    cid  name                 desc  coll      key
++    --------------------------------  ------------------------------------------------------  ------  -------  -----  -----------------  ------  ------  -----
++    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_combined_key            0        0     12  combined_key            0  BINARY      1
++    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_country_or_region       0        0      1  country_or_region       0  BINARY      1
++    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_province_or_state       0        0      2  province_or_state       0  BINARY      1
++    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_day                     0        0      0  day                     0  BINARY      1
++    ny_times_us_counties              idx_ny_times_us_counties_date                                0        0      0  date                    1  BINARY      1
++    ny_times_us_counties              idx_ny_times_us_counties_fips                                0        0      3  fips                    0  BINARY      1
++    ny_times_us_counties              idx_ny_times_us_counties_county                              0        0      1  county                  0  BINARY      1
++    ny_times_us_counties              idx_ny_times_us_counties_state                               0        0      2  state                   0  BINARY      1
+ 
+ It shows indexes across all tables. To see indexes for specific tables, list those after the database:
+ 
+diff --git a/sqlite_utils/cli.py b/sqlite_utils/cli.py
+index b684662..fb8b275 100644
+--- a/sqlite_utils/cli.py
++++ b/sqlite_utils/cli.py
+@@ -2607,6 +2607,7 @@ def indexes(
+     select
+       sqlite_master.name as "table",
+       indexes.name as index_name,
++      indexes."unique" as "unique",
+       xinfo.*
+     from sqlite_master
+       join pragma_index_list(sqlite_master.name) indexes
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+index bd16240..5dced5c 100644
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -2318,6 +2318,7 @@ def test_indexes(tmpdir):
+         {
+             "table": "Gosh",
+             "index_name": "Gosh_idx",
++            "unique": 0,
+             "seqno": 0,
+             "cid": 1,
+             "name": "c2",
+@@ -2328,6 +2329,7 @@ def test_indexes(tmpdir):
+         {
+             "table": "Gosh",
+             "index_name": "Gosh_idx",
++            "unique": 0,
+             "seqno": 1,
+             "cid": 2,
+             "name": "c3",
+@@ -2346,6 +2348,7 @@ def test_indexes(tmpdir):
+         {
+             "table": "Gosh",
+             "index_name": "Gosh_idx",
++            "unique": 0,
+             "seqno": 0,
+             "cid": 1,
+             "name": "c2",
+@@ -2356,6 +2359,7 @@ def test_indexes(tmpdir):
+         {
+             "table": "Gosh",
+             "index_name": "Gosh_idx",
++            "unique": 0,
+             "seqno": 1,
+             "cid": 2,
+             "name": "c3",
+@@ -2366,6 +2370,7 @@ def test_indexes(tmpdir):
+         {
+             "table": "Gosh",
+             "index_name": "Gosh_idx",
++            "unique": 0,
+             "seqno": 2,
+             "cid": -1,
+             "name": None,

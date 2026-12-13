@@ -1,0 +1,92 @@
+diff --git a/docs/cli.rst b/docs/cli.rst
+index 78c33b8..0c9b129 100644
+--- a/docs/cli.rst
++++ b/docs/cli.rst
+@@ -1027,6 +1027,12 @@ To show more than 10 common values, use ``--common-limit 20``.  To skip the most
+ 
+     sqlite-utils analyze-tables github.db tags --common-limit 20 --no-least
+ 
++For a compact overview of a wide table, use ``--summary``. This prints one row per column with its total, null, blank and distinct counts, ordered with columns containing the most null and blank rows first:
++
++.. code-block:: bash
++
++    sqlite-utils analyze-tables github.db tags --summary
++
+ .. note::
+     In Python: :ref:`table.analyze_column() <python_api_analyze_column>`  CLI reference: :ref:`sqlite-utils analyze-tables <cli_ref_analyze_tables>`
+ 
+diff --git a/sqlite_utils/cli.py b/sqlite_utils/cli.py
+index b684662..92920e8 100644
+--- a/sqlite_utils/cli.py
++++ b/sqlite_utils/cli.py
+@@ -3050,6 +3050,10 @@ def insert_files(
+ @click.option(
+     "--no-least", is_flag=True, default=False, help="Skip least common values"
+ )
++@click.option(
++    "--summary", is_flag=True,
++    help="Show a compact summary, ordered by null and blank rows",
++)
+ @load_extension_option
+ def analyze_tables(
+     path,
+@@ -3059,6 +3063,7 @@ def analyze_tables(
+     common_limit,
+     no_most,
+     no_least,
++    summary,
+     load_extension,
+ ):
+     """Analyze the columns in one or more tables
+@@ -3071,10 +3076,13 @@ def analyze_tables(
+     db = sqlite_utils.Database(path)
+     _register_db_for_cleanup(db)
+     _load_extensions(db, load_extension)
+-    _analyze(db, tables, columns, save, common_limit, no_most, no_least)
++    _analyze(db, tables, columns, save, common_limit, no_most, no_least, summary)
+ 
+ 
+-def _analyze(db, tables, columns, save, common_limit=10, no_most=False, no_least=False):
++def _analyze(
++    db, tables, columns, save, common_limit=10, no_most=False, no_least=False,
++    summary=False,
++):
+     if not tables:
+         tables = db.table_names()
+     todo = []
+@@ -3094,6 +3102,7 @@ def _analyze(db, tables, columns, save, common_limit=10, no_most=False, no_least
+             )
+         )
+     # Now we now how many we need to do
++    summary_rows = []
+     for i, (table, column) in enumerate(todo):
+         column_details = db[table].analyze_column(
+             column,
+@@ -3107,6 +3116,12 @@ def _analyze(db, tables, columns, save, common_limit=10, no_most=False, no_least
+             db["_analyze_tables_"].insert(
+                 column_details._asdict(), pk=("table", "column"), replace=True
+             )
++        if summary:
++            summary_rows.append((
++                table, column, column_details.total_rows, column_details.num_null,
++                column_details.num_blank, column_details.num_distinct,
++            ))
++            continue
+         most_common_rendered = ""
+         if column_details.num_null != column_details.total_rows:
+             most_common_rendered = _render_common(
+@@ -3139,6 +3154,14 @@ def _analyze(db, tables, columns, save, common_limit=10, no_most=False, no_least
+         )
+         click.echo(details)
+ 
++    if summary:
++        summary_rows.sort(key=lambda row: (-(row[3] + row[4]), -row[3], -row[4]))
++        click.echo(tabulate.tabulate(
++            summary_rows,
++            headers=("table", "column", "rows", "null", "blank", "distinct"),
++            tablefmt="plain",
++        ))
++
+ 
+ @cli.command()
+ @click.argument("packages", nargs=-1, required=False)

@@ -1,0 +1,91 @@
+diff --git a/docs/user-guide/cli.md b/docs/user-guide/cli.md
+index d99e50e..478b0ca 100644
+--- a/docs/user-guide/cli.md
++++ b/docs/user-guide/cli.md
+@@ -148,7 +148,8 @@ After a successful delete in an interactive terminal, killpy prints one final li
+ 
+ ![killpy stats](https://raw.githubusercontent.com/Tlaloc-Es/killpy/master/docs/gifs/stats.gif)
+ 
+-Use `stats` to aggregate counts and sizes by detected type.
++Use `stats` to aggregate counts and sizes by detected type, then see the ten
++largest environments with their paths and share of the detected total.
+ 
+ ```bash
+ killpy stats
+@@ -158,6 +159,11 @@ killpy stats --json
+ killpy stats --history           # cumulative scan history
+ ```
+ 
++`killpy stats --json` includes the existing `by_type` totals and a
++`largest_environments` array containing each entry's name, type, path, byte and
++human-readable size, and percentage of the total. `--min-size` filters both
++the aggregate and largest-environment results.
++
+ The `--history` flag reads from the tracker database (`~/.killpy/history.json`) and shows aggregated totals across all past scans and deletions — useful to see how much space has been reclaimed over time.
+ Because history is already aggregated from previous scans, scan filters such as
+ `--min-size` cannot be combined with `--history`.
+diff --git a/killpy/commands/stats.py b/killpy/commands/stats.py
+index f90b05b..9b48148 100644
+--- a/killpy/commands/stats.py
++++ b/killpy/commands/stats.py
+@@ -15,6 +15,8 @@ from killpy.files import format_size
+ from killpy.intelligence.tracker import UsageTracker
+ from killpy.scanner import Scanner
+ 
++_TOP_ENVIRONMENTS = 10
++
+ 
+ @click.command("stats")
+ @click.option(
+@@ -77,6 +79,21 @@ def stats_cmd(path: Path, as_json: bool, min_size: int | None, history: bool) ->
+                 }
+                 for t, data in sorted(by_type.items())
+             },
++            "largest_environments": [
++                {
++                    "name": env.name,
++                    "type": env.type,
++                    "path": str(env.path),
++                    "size_bytes": env.size_bytes,
++                    "size_human": format_size(env.size_bytes),
++                    "percent_of_total": round(env.size_bytes * 100 / total_bytes, 1)
++                    if total_bytes
++                    else 0.0,
++                }
++                for env in sorted(envs, key=lambda item: item.size_bytes, reverse=True)[
++                    :_TOP_ENVIRONMENTS
++                ]
++            ],
+         }
+         click.echo(json.dumps(output, indent=2))
+         return
+@@ -107,6 +124,29 @@ def stats_cmd(path: Path, as_json: bool, min_size: int | None, history: bool) ->
+         f"[bold]{format_size(total_bytes)}[/bold]"
+     )
+ 
++    largest = sorted(envs, key=lambda item: item.size_bytes, reverse=True)[
++        :_TOP_ENVIRONMENTS
++    ]
++    if largest:
++        largest_table = Table(
++            show_header=True,
++            header_style="bold cyan",
++            title=f"Largest environments (top {len(largest)})",
++        )
++        largest_table.add_column("Size", justify="right", min_width=10)
++        largest_table.add_column("Share", justify="right", min_width=7)
++        largest_table.add_column("Type", style="dim", min_width=12)
++        largest_table.add_column("Path", overflow="fold")
++        for env in largest:
++            share = env.size_bytes * 100 / total_bytes if total_bytes else 0
++            largest_table.add_row(
++                format_size(env.size_bytes),
++                f"{share:.1f}%",
++                env.type,
++                str(env.path),
++            )
++        console.print(largest_table)
++
+ 
+ def _show_history(as_json: bool) -> None:
+     """Print cumulative scan history."""

@@ -1,0 +1,7 @@
+{
+ "task": "conan-remote-narrow",
+ "project": "conan",
+ "command": "remote",
+ "request": "narrow",
+ "k": 1
+}

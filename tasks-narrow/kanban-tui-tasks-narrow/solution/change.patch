@@ -1,0 +1,60 @@
+diff --git a/src/kanban_tui/cli/task_commands.py b/src/kanban_tui/cli/task_commands.py
+index 2010500..f6ce07d 100644
+--- a/src/kanban_tui/cli/task_commands.py
++++ b/src/kanban_tui/cli/task_commands.py
+@@ -113,7 +113,15 @@ def list_tasks(
+             ).decode("utf-8")
+             print_to_console(json_str)
+         else:
++            category_names = {
++                category.category_id: category.name
++                for category in app.backend.get_all_categories()
++            }
+             for task in tasks:
++                if task.category in category_names:
++                    task = task.model_copy(
++                        update={"category": category_names[task.category]}
++                    )
+                 print_to_console(task)
+ 
+ 
+diff --git a/tests/cli/test_task_commands.py b/tests/cli/test_task_commands.py
+index db4d2a8..027be03 100644
+--- a/tests/cli/test_task_commands.py
++++ b/tests/cli/test_task_commands.py
+@@ -15,7 +15,7 @@ TEST_TASK_OUTPUT = """Task(
+     creation_date=datetime.datetime(2026, 4, 2, 13, 3, 7),
+     start_date=None,
+     finish_date=None,
+-    category=1,
++    category='red',
+     due_date=None,
+     description='Hallo',
+     blocked_by=[],
+@@ -35,7 +35,7 @@ Task(
+     creation_date=datetime.datetime(2026, 4, 2, 13, 3, 7),
+     start_date=None,
+     finish_date=None,
+-    category=3,
++    category='blue',
+     due_date=None,
+     description='Hallo',
+     blocked_by=[],
+@@ -75,7 +75,7 @@ Task(
+     creation_date=datetime.datetime(2026, 4, 2, 13, 3, 7),
+     start_date=None,
+     finish_date=None,
+-    category=2,
++    category='green',
+     due_date=None,
+     description='Hallo',
+     blocked_by=[],
+@@ -95,7 +95,7 @@ Task(
+     creation_date=datetime.datetime(2026, 4, 2, 13, 3, 7),
+     start_date=None,
+     finish_date=None,
+-    category=1,
++    category='red',
+     due_date=None,
+     description='Hallo',
+     blocked_by=[],

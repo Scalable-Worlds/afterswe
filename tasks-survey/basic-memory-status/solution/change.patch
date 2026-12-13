@@ -1,0 +1,83 @@
+diff --git a/src/basic_memory/cli/commands/status.py b/src/basic_memory/cli/commands/status.py
+index 5f69607..9f94a1b 100644
+--- a/src/basic_memory/cli/commands/status.py
++++ b/src/basic_memory/cli/commands/status.py
+@@ -19,6 +19,9 @@ from basic_memory.sync.sync_service import SyncReport
+ # Create rich console
+ console = Console()
+ 
++# Cap on moves listed in the default (non-verbose) view
++MAX_MOVES_SHOWN = 20
++
+ 
+ def add_files_to_tree(
+     tree: Tree, paths: Set[str], style: str, checksums: Dict[str, str] | None = None
+@@ -87,6 +90,17 @@ def build_directory_summary(counts: Dict[str, int]) -> str:
+     return " ".join(parts)
+ 
+ 
++def build_totals_line(changes: SyncReport) -> str:
++    """Build a one-line overall summary of pending changes."""
++    counts = {
++        "new": len(changes.new),
++        "modified": len(changes.modified),
++        "moved": len(changes.moves),
++        "deleted": len(changes.deleted),
++    }
++    return f"{changes.total} pending change(s): {build_directory_summary(counts)}"
++
++
+ def display_changes(project_name: str, title: str, changes: SyncReport, verbose: bool = False):
+     """Display changes using Rich for better visualization."""
+     tree = Tree(f"{project_name}: {title}")
+@@ -119,7 +133,18 @@ def display_changes(project_name: str, title: str, changes: SyncReport, verbose:
+             if summary:  # Only show directories with changes
+                 tree.add(f"[bold]{dir_name}/[/bold] {summary}")
+ 
++        # After a reorganisation, the individual moves are what you want to check
++        if changes.moves:
++            move_branch = tree.add("[blue]Moved[/blue]")
++            for old_path, new_path in sorted(changes.moves.items())[:MAX_MOVES_SHOWN]:
++                move_branch.add(f"[blue]{old_path}[/blue] → [blue]{new_path}[/blue]")
++            hidden = len(changes.moves) - MAX_MOVES_SHOWN
++            if hidden > 0:
++                move_branch.add(f"... and {hidden} more (use --verbose to list all)")
++
+     console.print(Panel(tree, expand=False))
++    console.print(build_totals_line(changes))
++    console.print("Run [bold]basic-memory sync[/bold] to apply these changes.")
+ 
+ 
+ async def run_status(verbose: bool = False):  # pragma: no cover
+diff --git a/tests/cli/test_status.py b/tests/cli/test_status.py
+index 066b3d0..21ff2f7 100644
+--- a/tests/cli/test_status.py
++++ b/tests/cli/test_status.py
+@@ -8,6 +8,7 @@ from basic_memory.cli.app import app
+ from basic_memory.cli.commands.status import (
+     add_files_to_tree,
+     build_directory_summary,
++    build_totals_line,
+     group_changes_by_directory,
+     display_changes,
+ )
+@@ -138,3 +139,19 @@ def test_add_files_to_tree():
+ 
+     tree = Tree("Test with checksums")
+     add_files_to_tree(tree, paths, "green", checksums)
++
++
++def test_build_totals_line():
++    changes = SyncReport(new={"a.md"}, modified={"b.md"}, deleted={"c.md"}, moves={"d.md": "e.md"})
++    line = build_totals_line(changes)
++    assert line.startswith("4 pending change(s)")
++    assert "+1 new" in line and "-1 deleted" in line and "↔1 moved" in line
++
++
++def test_display_changes_lists_moves_when_not_verbose(capsys):
++    moves = {f"old/{i:02}.md": f"new/{i:02}.md" for i in range(25)}
++    display_changes("test", "Test", SyncReport(moves=moves), verbose=False)
++    out = capsys.readouterr().out
++    assert "old/00.md" in out and "new/00.md" in out
++    assert "and 5 more" in out
++    assert "basic-memory sync" in out

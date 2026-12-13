@@ -1,0 +1,122 @@
+diff --git a/@commitlint/cli/src/cli.test.ts b/@commitlint/cli/src/cli.test.ts
+index 56bb3d80..47046f6b 100644
+--- a/@commitlint/cli/src/cli.test.ts
++++ b/@commitlint/cli/src/cli.test.ts
+@@ -105,6 +105,22 @@ test("should reprint input from stdin", async () => {
+ 	expect(output.stdout.trim()).toContain("foo: bar");
+ });
+ 
++test("should output machine-readable reports and preserve exit codes with --json", async () => {
++	const cwd = await gitBootstrap("fixtures/default");
++	for (const [input, valid, exitCode] of [
++		["bar: baz", true, 0],
++		["foo: bar", false, 1],
++	] as const) {
++		const result = cli(["--json"], { cwd })(input);
++		const output = await result;
++		const report = JSON.parse(output.stdout);
++		expect(report.valid).toBe(valid);
++		expect(report.results[0].input).toBe(input);
++		expect(report.errorCount).toBe(valid ? 0 : 1);
++		expect(result.exitCode).toBe(exitCode);
++	}
++});
++
+ test("should produce success output with --verbose flag", async () => {
+ 	const cwd = await gitBootstrap("fixtures/default");
+ 	const result = cli(["--verbose"], { cwd })("type: bar");
+@@ -809,6 +825,7 @@ test("should print help", async () => {
+ 		  -f, --from            lower end of the commit range to lint; applies if edit=false  [string]
+ 		      --from-last-tag   uses the last tag as the lower end of the commit range to lint; applies if edit=false and from is not set  [boolean]
+ 		      --git-log-args    additional git log arguments as space separated string, example '--first-parent --cherry-pick'  [string]
++		      --json            output lint results as JSON  [boolean]
+ 		  -l, --last            just analyze the last commit; applies if edit=false  [boolean]
+ 		  -o, --format          output format of the results  [string]
+ 		  -p, --parser-preset   configuration preset to use for conventional-commits-parser  [string]
+diff --git a/@commitlint/cli/src/cli.ts b/@commitlint/cli/src/cli.ts
+index 3fb75a77..471d3133 100644
+--- a/@commitlint/cli/src/cli.ts
++++ b/@commitlint/cli/src/cli.ts
+@@ -104,6 +104,10 @@ const cli = yargs(process.argv.slice(2))
+ 				"additional git log arguments as space separated string, example '--first-parent --cherry-pick'",
+ 			type: "string",
+ 		},
++		json: {
++			description: "output lint results as JSON",
++			type: "boolean",
++		},
+ 		last: {
+ 			alias: "l",
+ 			description: "just analyze the last commit; applies if edit=false",
+@@ -315,7 +319,7 @@ async function main(args: MainArgs): Promise<void> {
+ 	if (loaded.defaultIgnores === false) {
+ 		opts.defaultIgnores = false;
+ 	}
+-	const format = await loadFormatter(loaded, flags);
++	const format = flags.json ? undefined : await loadFormatter(loaded, flags);
+ 
+ 	// Git drops comment lines when it commits, so lint the message without them.
+ 	if (flags.edit) {
+@@ -378,12 +382,14 @@ async function main(args: MainArgs): Promise<void> {
+ 
+ 	const helpUrl = flags["help-url"]?.trim() || loaded.helpUrl;
+ 
+-	const output = format(report, {
+-		color: flags.color,
+-		verbose: flags.verbose,
+-		helpUrl,
+-		legacyOutput: flags["legacy-output"],
+-	});
++	const output = format
++		? format(report, {
++				color: flags.color,
++				verbose: flags.verbose,
++				helpUrl,
++				legacyOutput: flags["legacy-output"],
++			})
++		: JSON.stringify(report);
+ 
+ 	if (!flags.quiet && output !== "") {
+ 		console.log(output);
+diff --git a/@commitlint/cli/src/types.ts b/@commitlint/cli/src/types.ts
+index 309eb1ce..d4f29415 100644
+--- a/@commitlint/cli/src/types.ts
++++ b/@commitlint/cli/src/types.ts
+@@ -12,6 +12,7 @@ export interface CliFlags {
+ 	"from-last-tag"?: boolean;
+ 	"git-log-args"?: string;
+ 	last?: boolean;
++	json?: boolean;
+ 	format?: string;
+ 	"parser-preset"?: string;
+ 	quiet: boolean;
+diff --git a/docs/reference/cli.md b/docs/reference/cli.md
+index 5db4dc0d..aa74207e 100644
+--- a/docs/reference/cli.md
++++ b/docs/reference/cli.md
+@@ -36,6 +36,7 @@ Options:
+                                                                        [boolean]
+       --git-log-args    additional git log arguments as space separated string,
+                         example '--first-parent --cherry-pick'          [string]
++      --json            output lint results as JSON                     [boolean]
+   -l, --last            just analyze the last commit; applies if edit=false
+                                                                        [boolean]
+   -o, --format          output format of the results                    [string]
+@@ -73,3 +74,17 @@ where creating a `commitlint.config.js` and installing a shareable config is
+ not practical. A configuration file with rules always takes precedence over
+ `--default-config`, and configs passed via `--extends` are kept and override
+ the default config when the fallback applies.
++
++## JSON output
++
++Pass `--json` to print a JSON report for scripts, including successful results:
++
++```sh
++printf '%s' 'feat: add feature' | npx commitlint --json
++```
++
++The report contains `valid`, `errorCount`, `warningCount`, and `results`. Each
++result contains the input, validity, errors, and warnings. Exit codes are the
++same as for normal output. `--json` takes precedence over configured or
++`--format` formatters; `--quiet` suppresses output as usual. Errors before
++linting, such as configuration errors, are not JSON reports.

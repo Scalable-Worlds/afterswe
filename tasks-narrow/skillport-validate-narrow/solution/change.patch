@@ -1,0 +1,33 @@
+diff --git a/packages/skillport-core/src/skillport/interfaces/cli/commands/validate.py b/packages/skillport-core/src/skillport/interfaces/cli/commands/validate.py
+index 2b06b73..c15e85f 100644
+--- a/packages/skillport-core/src/skillport/interfaces/cli/commands/validate.py
++++ b/packages/skillport-core/src/skillport/interfaces/cli/commands/validate.py
+@@ -173,14 +173,10 @@ def validate(
+             raise typer.Exit(code=1)
+         return
+ 
+-    # Human-readable output
+-    if total_fatal == 0 and total_warning == 0:
+-        print_success(f"✓ All {len(skills)} skill(s) pass validation")
+-        return
+-
+-    # Show issues grouped by skill
++    # Human-readable output: one line per passing skill, issues grouped under failing ones
+     for skill_result in all_results:
+         if not skill_result["issues"]:
++            print_success(f"✓ {skill_result['id']}")
+             continue
+ 
+         console.print(f"\n[bold]{skill_result['id']}[/bold]")
+@@ -190,6 +186,11 @@ def validate(
+             else:
+                 console.print(f"  [warning]⚠ (warning)[/warning] {issue['message']}")
+ 
++    if total_fatal == 0 and total_warning == 0:
++        console.print()
++        print_success(f"✓ All {len(skills)} skill(s) pass validation")
++        return
++
+     # Summary panel
+     console.print()
+     summary_style = "red" if total_fatal > 0 else "yellow"

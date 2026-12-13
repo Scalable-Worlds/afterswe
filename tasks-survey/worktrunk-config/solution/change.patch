@@ -1,0 +1,296 @@
+diff --git a/docs/content/config.md b/docs/content/config.md
+index 1db49d161..27992b6fd 100644
+--- a/docs/content/config.md
++++ b/docs/content/config.md
+@@ -751,6 +751,14 @@ and project config (`.config/wt.toml`). Also shows system config if present.
+ 
+ If a config file doesn't exist, shows defaults that would be used.
+ 
++### Effective settings
++
++Use `--effective` to see the settings in effect rather than the files they come from:
++
++{{ terminal(cmd="wt config show --effective") }}
++
++Prints the user config resolved across the system config, user config, `WORKTRUNK_*` environment overrides, and any `[projects."…"]` entries matching the current repository, followed by the project config. File dumps, shell integration, and tool status are omitted. Settings left unset use built-in defaults and do not appear. With `--format=json`, the resolved user config replaces the raw one.
++
+ ### Full diagnostics
+ 
+ Use `--full` to run diagnostic checks:
+@@ -773,6 +781,9 @@ Usage: <b><span class=c>wt config show</span></b> <span class=c>[OPTIONS]</span>
+       <b><span class=c>--full</span></b>
+           Run diagnostic checks (CI tools, commit generation, version)
+ 
++      <b><span class=c>--effective</span></b>
++          Show resolved settings only
++
+   <b><span class=c>-h</span></b>, <b><span class=c>--help</span></b>
+           Print help (see a summary with &#39;-h&#39;)
+ 
+diff --git a/plugins/worktrunk/skills/worktrunk/reference/config.md b/plugins/worktrunk/skills/worktrunk/reference/config.md
+index 5a4468283..769f97331 100644
+--- a/plugins/worktrunk/skills/worktrunk/reference/config.md
++++ b/plugins/worktrunk/skills/worktrunk/reference/config.md
+@@ -753,6 +753,16 @@ and project config (`.config/wt.toml`). Also shows system config if present.
+ 
+ If a config file doesn't exist, shows defaults that would be used.
+ 
++### Effective settings
++
++Use `--effective` to see the settings in effect rather than the files they come from:
++
++```bash
++$ wt config show --effective
++```
++
++Prints the user config resolved across the system config, user config, `WORKTRUNK_*` environment overrides, and any `[projects."…"]` entries matching the current repository, followed by the project config. File dumps, shell integration, and tool status are omitted. Settings left unset use built-in defaults and do not appear. With `--format=json`, the resolved user config replaces the raw one.
++
+ ### Full diagnostics
+ 
+ Use `--full` to run diagnostic checks:
+@@ -777,6 +787,9 @@ Options:
+       --full
+           Run diagnostic checks (CI tools, commit generation, version)
+ 
++      --effective
++          Show resolved settings only
++
+   -h, --help
+           Print help (see a summary with '-h')
+ 
+diff --git a/skills/worktrunk/reference/config.md b/skills/worktrunk/reference/config.md
+index 5a4468283..769f97331 100644
+--- a/skills/worktrunk/reference/config.md
++++ b/skills/worktrunk/reference/config.md
+@@ -753,6 +753,16 @@ and project config (`.config/wt.toml`). Also shows system config if present.
+ 
+ If a config file doesn't exist, shows defaults that would be used.
+ 
++### Effective settings
++
++Use `--effective` to see the settings in effect rather than the files they come from:
++
++```bash
++$ wt config show --effective
++```
++
++Prints the user config resolved across the system config, user config, `WORKTRUNK_*` environment overrides, and any `[projects."…"]` entries matching the current repository, followed by the project config. File dumps, shell integration, and tool status are omitted. Settings left unset use built-in defaults and do not appear. With `--format=json`, the resolved user config replaces the raw one.
++
+ ### Full diagnostics
+ 
+ Use `--full` to run diagnostic checks:
+@@ -777,6 +787,9 @@ Options:
+       --full
+           Run diagnostic checks (CI tools, commit generation, version)
+ 
++      --effective
++          Show resolved settings only
++
+   -h, --help
+           Print help (see a summary with '-h')
+ 
+diff --git a/src/cli/config.rs b/src/cli/config.rs
+index ee7076676..8f79e20db 100644
+--- a/src/cli/config.rs
++++ b/src/cli/config.rs
+@@ -506,6 +506,16 @@ and project config (`.config/wt.toml`). Also shows system config if present.
+ 
+ If a config file doesn't exist, shows defaults that would be used.
+ 
++## Effective settings
++
++Use `--effective` to see the settings in effect rather than the files they come from:
++
++```console
++$ wt config show --effective
++```
++
++Prints the user config resolved across the system config, user config, `WORKTRUNK_*` environment overrides, and any `[projects."…"]` entries matching the current repository, followed by the project config. File dumps, shell integration, and tool status are omitted. Settings left unset use built-in defaults and do not appear. With `--format=json`, the resolved user config replaces the raw one.
++
+ ## Full diagnostics
+ 
+ Use `--full` to run diagnostic checks:
+@@ -524,6 +534,10 @@ This tests:
+         #[arg(long)]
+         full: bool,
+ 
++        /// Show resolved settings only
++        #[arg(long, conflicts_with = "full")]
++        effective: bool,
++
+         /// Output format
+         #[arg(long, default_value = "text", help_heading = "Output")]
+         format: SwitchFormat,
+diff --git a/src/commands/config/show.rs b/src/commands/config/show.rs
+index 558921074..b28d7a4a3 100644
+--- a/src/commands/config/show.rs
++++ b/src/commands/config/show.rs
+@@ -33,9 +33,21 @@ use crate::output;
+ use crate::output::print_json;
+ 
+ /// Handle the config show command
+-pub fn handle_config_show(full: bool, format: SwitchFormat) -> anyhow::Result<()> {
++pub fn handle_config_show(
++    full: bool,
++    effective: bool,
++    format: SwitchFormat,
++) -> anyhow::Result<()> {
+     if format == SwitchFormat::Json {
+-        return handle_config_show_json();
++        return handle_config_show_json(effective);
++    }
++    if effective {
++        let mut show_output = String::new();
++        render_effective_config(&mut show_output)?;
++        show_output.push('\n');
++        render_project_config(&mut show_output)?;
++        show_help_in_pager(&show_output, true);
++        return Ok(());
+     }
+     // Build the complete output as a string
+     let mut show_output = String::new();
+@@ -98,10 +110,12 @@ pub fn handle_config_show(full: bool, format: SwitchFormat) -> anyhow::Result<()
+ }
+ 
+ /// JSON output for config show: paths, existence, and parsed config contents.
+-fn handle_config_show_json() -> anyhow::Result<()> {
++fn handle_config_show_json(effective: bool) -> anyhow::Result<()> {
+     let user_path = require_config_path()?;
+     let user_exists = user_path.exists();
+-    let user_config = if user_exists {
++    let user_config = if effective {
++        Some(serde_json::to_value(resolve_user_config()?)?)
++    } else if user_exists {
+         Some(serde_json::to_value(&UserConfig::load()?)?)
+     } else {
+         None
+@@ -162,6 +176,57 @@ fn handle_config_show_json() -> anyhow::Result<()> {
+     Ok(())
+ }
+ 
++/// User config as it applies to the current repository: the loaded layers
++/// (system, user, env) with each matching `[projects."…"]` entry folded into the
++/// global sections through the same accessors commands use. `projects` is
++/// cleared since its entries are now applied. Outside a repository, only the
++/// global values remain.
++fn resolve_user_config() -> anyhow::Result<UserConfig> {
++    let loaded = UserConfig::load()?;
++    let id = Repository::current()
++        .ok()
++        .and_then(|repo| repo.project_identifier().ok());
++    let project = id.as_deref();
++    let mut resolved = loaded.clone();
++    resolved.hooks = loaded.hooks(project);
++    resolved.aliases = loaded.aliases(project);
++    resolved.list = loaded.list(project);
++    resolved.commit = loaded.commit(project);
++    resolved.merge = loaded.merge(project);
++    resolved.remove = loaded.remove(project);
++    resolved.switch = loaded.switch(project);
++    resolved.step = loaded.step(project);
++    if let Some(id) = project
++        && loaded.has_project_worktree_path(id)
++    {
++        resolved.worktree_path = Some(loaded.worktree_path_for_project(id));
++    }
++    resolved.projects.clear();
++    Ok(resolved)
++}
++
++/// Render the EFFECTIVE CONFIG section for `--effective`.
++fn render_effective_config(out: &mut String) -> anyhow::Result<()> {
++    let id = Repository::current()
++        .ok()
++        .and_then(|repo| repo.project_identifier().ok());
++    let source = match &id {
++        Some(id) => format!("for {id}"),
++        None => "global (not in a git repository)".to_string(),
++    };
++    writeln!(out, "{}", format_heading("EFFECTIVE CONFIG", Some(&source)))?;
++    // Overrides are already applied, so drop the emptied `projects` table.
++    let mut table = toml::Table::try_from(resolve_user_config()?)?;
++    table.remove("projects");
++    let toml = toml::to_string(&table).context("Failed to render config")?;
++    if toml.trim().is_empty() {
++        writeln!(out, "{}", hint_message("No settings; all built-in defaults"))?;
++    } else {
++        writeln!(out, "{}", format_toml(&toml))?;
++    }
++    Ok(())
++}
++
+ // ==================== Helper Functions ====================
+ 
+ /// Check if Claude Code CLI is available
+diff --git a/src/main.rs b/src/main.rs
+index 848afb523..e93698f6f 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -637,7 +637,11 @@ fn handle_config_command(action: ConfigCommand, yes: bool) -> anyhow::Result<()>
+     match action {
+         ConfigCommand::Shell { action } => handle_config_shell_command(action, yes),
+         ConfigCommand::Create { project } => handle_config_create(project),
+-        ConfigCommand::Show { full, format } => handle_config_show(full, format),
++        ConfigCommand::Show {
++            full,
++            effective,
++            format,
++        } => handle_config_show(full, effective, format),
+         ConfigCommand::Update { print } => handle_config_update(yes, print),
+         ConfigCommand::Approvals { action } => match action {
+             ApprovalsCommand::List { format } => list_approvals(format),
+diff --git a/tests/snapshots/integration__integration_tests__help__help_config_show.snap b/tests/snapshots/integration__integration_tests__help__help_config_show.snap
+index fc23ec18c..71c6c532a 100644
+--- a/tests/snapshots/integration__integration_tests__help__help_config_show.snap
++++ b/tests/snapshots/integration__integration_tests__help__help_config_show.snap
+@@ -9,6 +9,14 @@ info:
+   env:
+     CLICOLOR_FORCE: "1"
+     COLUMNS: "500"
++    GIT_ALLOW_PROTOCOL: file
++    GIT_CONFIG_COUNT: "2"
++    GIT_CONFIG_GLOBAL: /nonexistent/wt/gitconfig
++    GIT_CONFIG_KEY_0: user.useConfigOnly
++    GIT_CONFIG_KEY_1: rerere.enabled
++    GIT_CONFIG_SYSTEM: /nonexistent/wt/gitconfig
++    GIT_CONFIG_VALUE_0: "true"
++    GIT_CONFIG_VALUE_1: "false"
+     LANG: C
+     LC_ALL: C
+     LLVM_PROFILE_FILE: "[LLVM_PROFILE_FILE]"
+@@ -25,8 +33,10 @@ info:
+     WORKTRUNK_TEST_GEMINI_INSTALLED: "0"
+     WORKTRUNK_TEST_NUSHELL_ENV: "0"
+     WORKTRUNK_TEST_OPENCODE_INSTALLED: "0"
++    WORKTRUNK_TEST_PARENT_SHELL: ""
+     WORKTRUNK_TEST_POWERSHELL_ENV: "0"
+     WORKTRUNK_TEST_POWERSHELL_INSTALLED: "0"
++    WORKTRUNK_TEST_PROBE_TIMEOUT_MS: "60000"
+     WORKTRUNK_TEST_SKIP_URL_HEALTH_CHECK: "1"
+     WORKTRUNK_TEST_ZSH_INSTALLED: "0"
+ ---
+@@ -41,6 +51,9 @@ Usage: [1m[36mwt config show[0m [36m[OPTIONS][0m
+       [1m[36m--full[0m
+           Run diagnostic checks (CI tools, commit generation, version)
+ 
++      [1m[36m--effective[0m
++          Show resolved settings only
++
+   [1m[36m-h[0m, [1m[36m--help[0m
+           Print help (see a summary with '-h')
+ 
+@@ -72,6 +85,14 @@ and project config ([2m.config/wt.toml[0m). Also shows system config if presen
+ 
+ If a config file doesn't exist, shows defaults that would be used.
+ 
++[1m[32mEffective settings[0m
++
++Use [2m--effective[0m to see the settings in effect rather than the files they come from:
++
++[107m [0m [2m[0m[2m[34mwt[0m[2m config show [0m[2m[36m--effective[0m
++
++Prints the user config resolved across the system config, user config, [2mWORKTRUNK_*[0m environment overrides, and any [2m[projects."…"][0m entries matching the current repository, followed by the project config. File dumps, shell integration, and tool status are omitted. Settings left unset use built-in defaults and do not appear. With [2m--format=json[0m, the resolved user config replaces the raw one.
++
+ [1m[32mFull diagnostics[0m
+ 
+ Use [2m--full[0m to run diagnostic checks:

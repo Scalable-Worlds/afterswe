@@ -1,0 +1,7 @@
+{
+ "task": "yq-inplace",
+ "project": "yq",
+ "command": "inplace",
+ "request": "open",
+ "k": 2
+}

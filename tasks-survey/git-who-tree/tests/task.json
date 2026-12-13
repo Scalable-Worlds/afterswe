@@ -1,0 +1,7 @@
+{
+ "task": "git-who-tree",
+ "project": "git-who",
+ "command": "tree",
+ "request": "open",
+ "k": 1
+}

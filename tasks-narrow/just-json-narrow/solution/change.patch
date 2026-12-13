@@ -1,0 +1,98 @@
+diff --git a/README.md b/README.md
+index 4963af7..032a021 100644
+--- a/README.md
++++ b/README.md
+@@ -4583,7 +4583,8 @@ $ just --dump > formatted-justfile
+ ```
+ 
+ The `--dump` command can be used with `--dump-format json` to print a JSON
+-representation of a `justfile`.
++representation of a `justfile`. Each recipe has a `line_number` field containing
++the one-based line number of its declaration in its source file.
+ 
+ Comments inside delimiters, such as `[]` and `()` are ignored.<sup>master</sup>
+ However, they are not preserved by the formatter. To prevent comments from being
+diff --git a/src/parser.rs b/src/parser.rs
+index e009089..352ed97 100644
+--- a/src/parser.rs
++++ b/src/parser.rs
+@@ -1463,6 +1463,7 @@ impl<'run, 'src> Parser<'run, 'src> {
+       file_depth: self.file_depth,
+       import_offsets: self.import_offsets.clone(),
+       module_path: None,
++      line_number: name.line + 1,
+       name,
+       number: self.numerator.next_recipe(),
+       parameters: positional.into_iter().chain(variadic).collect(),
+diff --git a/src/recipe.rs b/src/recipe.rs
+index 22d0a3d..cde4e7a 100644
+--- a/src/recipe.rs
++++ b/src/recipe.rs
+@@ -13,6 +13,7 @@ pub(crate) struct Recipe<'src, D = Dependency<'src>> {
+   pub(crate) import_offsets: Vec<usize>,
+   #[serde(skip)]
+   pub(crate) module_path: Option<Modulepath>,
++  pub(crate) line_number: usize,
+   pub(crate) name: Name<'src>,
+   #[serde(skip)]
+   pub(crate) number: Number,
+diff --git a/src/unresolved_recipe.rs b/src/unresolved_recipe.rs
+index 38082ed..9fedf8b 100644
+--- a/src/unresolved_recipe.rs
++++ b/src/unresolved_recipe.rs
+@@ -241,6 +241,7 @@ impl<'src> UnresolvedRecipe<'src> {
+       file_depth: self.file_depth,
+       import_offsets: self.import_offsets,
+       module_path: Some(modulepath.clone()),
++      line_number: self.line_number,
+       name: self.name,
+       number: self.number,
+       parameters: self.parameters,
+diff --git a/tests/json.rs b/tests/json.rs
+index 4a92f9b..fddf617 100644
+--- a/tests/json.rs
++++ b/tests/json.rs
+@@ -75,6 +75,8 @@ struct Recipe<'a> {
+   body: Vec<Value>,
+   dependencies: Vec<Dependency<'a>>,
+   doc: Option<&'a str>,
++  #[serde(deserialize_with = "ignore_line_number")]
++  line_number: (),
+   name: &'a str,
+   namepath: &'a str,
+   parameters: Vec<Parameter<'a>>,
+@@ -84,6 +86,11 @@ struct Recipe<'a> {
+   shebang: bool,
+ }
+ 
++fn ignore_line_number<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
++  let _ = usize::deserialize(deserializer)?;
++  Ok(())
++}
++
+ #[derive(Debug, Deserialize, PartialEq, Serialize)]
+ #[serde(untagged)]
+ enum Dotenv<'a> {
+@@ -1668,3 +1675,22 @@ fn json_dump_unexports_order_is_nondeterministic() {
+     .stdout_regex(r#".*"unexports":\["a","b","c","d","e","f","g","h","i","j"\].*"#)
+     .success();
+ }
++
++#[test]
++fn recipe_line_numbers() {
++  let output = Test::new()
++    .justfile("import 'other.just'\nmod child\n\n# documentation\n[private]\nfoo:\n  echo foo\n")
++    .write("other.just", "# imported file\nimported:\n")
++    .write("child.just", "# child file\n# recipe\nchild_recipe:\n")
++    .args(["--dump", "--dump-format", "json"])
++    .stdout_regex(".*")
++    .success()
++    .stdout;
++  let json: serde_json::Value = serde_json::from_str(&output).unwrap();
++  assert_eq!(json["recipes"]["foo"]["line_number"], 6);
++  assert_eq!(json["recipes"]["imported"]["line_number"], 2);
++  assert_eq!(
++    json["modules"]["child"]["recipes"]["child_recipe"]["line_number"],
++    3
++  );
++}

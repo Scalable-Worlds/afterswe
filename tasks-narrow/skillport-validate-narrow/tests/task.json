@@ -1,0 +1,7 @@
+{
+ "task": "skillport-validate-narrow",
+ "project": "skillport",
+ "command": "validate",
+ "request": "narrow",
+ "k": 1
+}

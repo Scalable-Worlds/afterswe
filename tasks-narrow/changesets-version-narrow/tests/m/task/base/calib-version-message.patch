@@ -1,0 +1,13 @@
+diff --git a/packages/cli/src/commands/version/index.ts b/packages/cli/src/commands/version/index.ts
+index 9b5b906..f41b0fc 100644
+--- a/packages/cli/src/commands/version/index.ts
++++ b/packages/cli/src/commands/version/index.ts
+@@ -151,7 +151,7 @@ You can then run ${c.cyan("changeset version")} again to do a normal release.
+     }
+   } else {
+     log.success(
+-      "All files have been updated. Review them and commit at your leisure",
++      "All files are updated. Review them and commit at your leisure",
+     );
+   }
+ }

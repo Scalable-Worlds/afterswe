@@ -1,0 +1,7 @@
+{
+ "task": "prek-validate",
+ "project": "prek",
+ "command": "validate",
+ "request": "open",
+ "k": 1
+}

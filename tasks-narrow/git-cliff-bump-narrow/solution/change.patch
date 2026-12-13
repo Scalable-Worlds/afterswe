@@ -1,0 +1,43 @@
+diff --git a/git-cliff/src/args.rs b/git-cliff/src/args.rs
+index 882aa15..54d8a21 100644
+--- a/git-cliff/src/args.rs
++++ b/git-cliff/src/args.rs
+@@ -233,6 +233,10 @@ pub struct Opt {
+     /// Prints bumped version for unreleased changes.
+     #[arg(long, help_heading = Some("FLAGS"))]
+     pub bumped_version: bool,
++    /// Exits with an error if there is nothing to bump, instead of printing
++    /// the last version. Use with `--bump` or `--bumped-version`.
++    #[arg(long, help_heading = Some("FLAGS"))]
++    pub bumped_version_strict: bool,
+     /// Sets the template for the changelog body.
+     #[arg(
+         short,
+diff --git a/git-cliff/src/lib.rs b/git-cliff/src/lib.rs
+index abe4baa..c471dc9 100644
+--- a/git-cliff/src/lib.rs
++++ b/git-cliff/src/lib.rs
+@@ -964,6 +964,11 @@ pub fn write_changelog<W: io::Write>(
+         });
+         let next_version = if let Some(next_version) = changelog.bump_version()? {
+             if current_version.as_ref() == Some(&next_version) {
++                if args.bumped_version_strict {
++                    return Err(Error::ChangelogError(
++                        "There is nothing to bump".to_string(),
++                    ));
++                }
+                 tracing::warn!(
+                     "The next version is the same as the current version, there is nothing to bump"
+                 );
+@@ -972,6 +977,11 @@ pub fn write_changelog<W: io::Write>(
+         } else if let Some(last_version) =
+             changelog.releases.first().cloned().and_then(|v| v.version)
+         {
++            if args.bumped_version_strict {
++                return Err(Error::ChangelogError(
++                    "There is nothing to bump".to_string(),
++                ));
++            }
+             tracing::warn!("There is nothing to bump");
+             last_version
+         } else if changelog.releases.is_empty() {

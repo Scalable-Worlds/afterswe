@@ -1,0 +1,7 @@
+{
+ "task": "chezmoi-status",
+ "project": "chezmoi",
+ "command": "status",
+ "request": "open",
+ "k": 1
+}

@@ -1,0 +1,7 @@
+{
+ "task": "just-dryrun",
+ "project": "just",
+ "command": "dryrun",
+ "request": "open",
+ "k": 1
+}

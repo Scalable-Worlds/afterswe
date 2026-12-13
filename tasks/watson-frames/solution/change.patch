@@ -1,0 +1,161 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index de7f0b4..413815a 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -8,6 +8,11 @@ and this project adheres to
+ 
+ ## [Unreleased]
+ 
++### Changed
++
++- Display each frame's id, start and stop datetimes, duration, project and
++  tags in the `frames` command output, sorted by start time
++
+ ## [3.0.2] - 2026-11-26
+ 
+ ### Fixed
+diff --git a/docs/user-guide/commands.md b/docs/user-guide/commands.md
+index 18b0291..9020e28 100644
+--- a/docs/user-guide/commands.md
++++ b/docs/user-guide/commands.md
+@@ -194,16 +194,19 @@ Flag | Help
+ Usage:  watson frames [OPTIONS]
+ ```
+ 
+-Display the list of all frame IDs.
++Display the list of all recorded frames.
++
++Each frame is displayed on a single line with its id, start and stop
++datetimes, duration, project and tags, sorted by start time. The
++displayed ids can be used with `watson edit` and `watson remove`.
+ 
+ Example:
+ 
+ 
+     $ watson frames
+-    f1c4815
+-    9d1a989
+-    8801ec3
+-    [...]
++    f1c4815  2014-04-16 09:53 to 2014-04-16 12:43   2h 50m 00s   apollo11 [wheels]
++    9d1a989  2014-04-16 13:48 to 2014-04-16 16:17   2h 29m 00s  voyager1 [antenna]
++    8801ec3  2014-04-17 10:02 to 2014-04-17 11:15   1h 13m 00s     hubble [lens]
+ 
+ ### Options
+ 
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+index 540bfbf..7a11e9c 100644
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -130,6 +130,62 @@ def test_aggregate_invalid_date(runner, watson, test_dt):
+     assert result.exit_code != 0
+ 
+ 
++# watson frames
++
++
++def test_frames_empty(runner, watson):
++    """The frames command should succeed and print nothing without frames."""
++    result = runner.invoke(cli.frames, [], obj=watson)
++    assert result.exit_code == 0
++    assert result.output == ""
++
++
++def test_frames_lists_frame_details(runner, watson):
++    """The frames command should display each frame's details."""
++    watson.frames.add(
++        "a-project",
++        arrow.get("2014-04-16 09:53"),
++        arrow.get("2014-04-16 12:43"),
++        tags=["wheels"],
++    )
++    watson.frames.add(
++        "b-project",
++        arrow.get("2014-04-15 10:02"),
++        arrow.get("2014-04-15 11:15"),
++    )
++
++    result = runner.invoke(cli.frames, [], obj=watson)
++    assert result.exit_code == 0
++
++    first = watson.frames[0]
++    second = watson.frames[1]
++
++    assert first.id[:7] in result.output
++    assert second.id[:7] in result.output
++    assert "2014-04-15 10:02 to 2014-04-15 11:15" in result.output
++    assert "1h 13m 00s" in result.output
++    assert "a-project" in result.output
++    assert "b-project" in result.output
++    assert "[wheels]" in result.output
++
++    # frames should be sorted by start time, even if not stored in order
++    assert result.output.index(second.id[:7]) < result.output.index(first.id[:7])
++
++
++def test_frames_lists_all_frames(runner, watson):
++    """The frames command should list every stored frame."""
++    for i in range(50):
++        watson.frames.add(
++            "project-{}".format(i),
++            arrow.get("2014-04-16 09:53"),
++            arrow.get("2014-04-16 12:43"),
++        )
++
++    result = runner.invoke(cli.frames, [], obj=watson)
++    assert result.exit_code == 0
++    assert len(result.output.splitlines()) == 50
++
++
+ # watson log
+ 
+ 
+diff --git a/watson/cli.py b/watson/cli.py
+index 87f8ba0..d3af3c3 100644
+--- a/watson/cli.py
++++ b/watson/cli.py
+@@ -1534,19 +1534,37 @@ def tags(watson):
+ @click.pass_obj
+ @catch_watson_error
+ def frames(watson):
+-    """Display the list of all frame IDs.
++    """Display the list of all recorded frames.
++
++    Each frame is displayed on a single line with its id, start and stop
++    datetimes, duration, project and tags, sorted by start time. The
++    displayed ids can be used with `watson edit` and `watson remove`.
+ 
+     Example:
+ 
+     \b
+     $ watson frames
+-    f1c4815
+-    9d1a989
+-    8801ec3
+-    [...]
++    f1c4815  2014-04-16 09:53 to 2014-04-16 12:43   2h 50m 00s   apollo11 [wheels]
++    9d1a989  2014-04-16 13:48 to 2014-04-16 16:17   2h 29m 00s  voyager1 [antenna]
++    8801ec3  2014-04-17 10:02 to 2014-04-17 11:15   1h 13m 00s     hubble [lens]
+     """
+-    for frame in watson.frames:
+-        click.echo(style("short_id", frame.id))
++    all_frames = sorted(watson.frames, key=operator.attrgetter("start"))
++    longest_project = max((len(frame.project) for frame in all_frames), default=0)
++
++    for frame in all_frames:
++        stop = frame.stop
++        click.echo(
++            "{id}  {start} to {stop}  {delta:>11}  {project}{tags}".format(
++                id=style("short_id", frame.id),
++                start=style("time", frame.start.format("YYYY-MM-DD HH:mm")),
++                stop=style("time", stop.format("YYYY-MM-DD HH:mm")) if stop else "-",
++                delta=format_timedelta(stop - frame.start) if stop else "-",
++                project=style(
++                    "project", "{:>{}}".format(frame.project, longest_project)
++                ),
++                tags=(" " * 2 if frame.tags else "") + style("tags", frame.tags),
++            )
++        )
+ 
+ 
+ @cli.command(context_settings={"ignore_unknown_options": True})

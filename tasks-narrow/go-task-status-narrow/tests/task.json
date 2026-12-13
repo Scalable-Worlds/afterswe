@@ -1,0 +1,7 @@
+{
+ "task": "go-task-status-narrow",
+ "project": "go-task",
+ "command": "status",
+ "request": "narrow",
+ "k": 1
+}

@@ -1,0 +1,7 @@
+{
+ "task": "jrnl-contains-narrow",
+ "project": "jrnl",
+ "command": "contains",
+ "request": "narrow",
+ "k": 1
+}

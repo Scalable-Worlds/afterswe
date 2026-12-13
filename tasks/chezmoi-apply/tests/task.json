@@ -1,0 +1,7 @@
+{
+ "task": "chezmoi-apply",
+ "project": "chezmoi",
+ "command": "apply",
+ "request": "open",
+ "k": 2
+}

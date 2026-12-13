@@ -1,0 +1,100 @@
+diff --git a/src/subcommand.rs b/src/subcommand.rs
+index 56e389a..fc7745f 100644
+--- a/src/subcommand.rs
++++ b/src/subcommand.rs
+@@ -967,6 +967,23 @@ impl Subcommand {
+       println!("{alias}");
+     }
+ 
++    let mut seen = HashSet::new();
++    Self::show_recipe(config, recipe, &mut seen)
++  }
++
++  fn show_recipe<'src>(
++    config: &Config,
++    recipe: &Recipe<'src>,
++    seen: &mut HashSet<String>,
++  ) -> RunResult<'src> {
++    if !seen.insert(recipe.recipe_path().to_string()) {
++      return Ok(());
++    }
++
++    if seen.len() > 1 {
++      println!();
++    }
++
+     if !recipe.attributes.contains(AttributeKind::Doc)
+       && let Some(doc) = &recipe.doc
+     {
+@@ -979,6 +996,10 @@ impl Subcommand {
+ 
+     println!("{}", recipe.color_display(config.color.stdout()));
+ 
++    for dependency in &recipe.dependencies {
++      Self::show_recipe(config, &dependency.recipe, seen)?;
++    }
++
+     Ok(())
+   }
+ 
+diff --git a/tests/show.rs b/tests/show.rs
+index c427276..f022e45 100644
+--- a/tests/show.rs
++++ b/tests/show.rs
+@@ -224,6 +224,9 @@ fn show_cross_module_dependencies() {
+       "
+         foo: sub::deep
+             @echo foo
++
++        deep:
++            @echo deep
+       ",
+     )
+     .success();
+@@ -311,6 +314,46 @@ fn show_prints_bare_dependency_on_parameterized_recipe_without_parentheses() {
+       "
+         baz: foo
+             @echo baz
++
++        foo bar='baz':
++            @echo {{ bar }}
++      ",
++    )
++    .success();
++}
++
++#[test]
++fn show_prints_transitive_dependencies_once() {
++  Test::new()
++    .justfile(
++      "
++        deploy: build test
++            @echo deploy
++
++        build: gen
++            @echo build
++
++        test: gen
++            @echo test
++
++        gen:
++            @echo gen
++      ",
++    )
++    .args(["--show", "deploy"])
++    .stdout(
++      "
++        deploy: build test
++            @echo deploy
++
++        build: gen
++            @echo build
++
++        gen:
++            @echo gen
++
++        test: gen
++            @echo test
+       ",
+     )
+     .success();

@@ -1,0 +1,231 @@
+diff --git a/.changeset/lucky-lions-listen.md b/.changeset/lucky-lions-listen.md
+new file mode 100644
+index 0000000..5bc1ae7
+--- /dev/null
++++ b/.changeset/lucky-lions-listen.md
+@@ -0,0 +1,5 @@
++---
++"@changesets/cli": minor
++---
++
++Added a `--format json` option to `changeset status` to print the status as JSON to stdout, so it can be piped to other tools.
+diff --git a/docs/guide/cli.md b/docs/guide/cli.md
+index 98df3a6..14da5a7 100644
+--- a/docs/guide/cli.md
++++ b/docs/guide/cli.md
+@@ -149,6 +149,12 @@ Pass `--output <file>` write the status output as a JSON file so it can be consu
+ $ changeset status --output status.json
+ ```
+ 
++Pass `--format json` to print the status as JSON to standard output instead, so it can be piped to other tools.
++
++```bash
++$ changeset status --format json | jq '.releases[].name'
++```
++
+ ### Status since a specific branch
+ 
+ You can use `--since <branch>` with a different branch, tag, or git ref to only display the information about changesets since that point.
+diff --git a/packages/cli/src/cli.test.ts b/packages/cli/src/cli.test.ts
+index 6840691..632d1bf 100644
+--- a/packages/cli/src/cli.test.ts
++++ b/packages/cli/src/cli.test.ts
+@@ -261,6 +261,19 @@ const tests: CommandTest[] = [
+           output: "status.json",
+         },
+       },
++      {
++        args: ["--format", "json"],
++        options: {
++          format: "json",
++        },
++      },
++      {
++        args: ["--format", "json", "--output", "status.json"],
++        options: {
++          format: "json",
++          output: "status.json",
++        },
++      },
+     ],
+   },
+   {
+diff --git a/packages/cli/src/cli.ts b/packages/cli/src/cli.ts
+index 6353f27..8d1f3ee 100644
+--- a/packages/cli/src/cli.ts
++++ b/packages/cli/src/cli.ts
+@@ -165,6 +165,10 @@ cli
+   .option("--since <branch>", "Show changesets since the provided git ref")
+   .option("-v, --verbose", "Show more information about the changesets")
+   .option("-o, --output <file>", "Output the status as JSON to a file")
++  .option(
++    "--format <format>",
++    "Output the status in the given format ('json') to stdout",
++  )
+   .action(async (options) => {
+     withEnvOptions(normalizeOptions(options));
+     const { status } = await import("./commands/status/index.ts");
+diff --git a/packages/cli/src/commands/status/__tests__/status.test.ts b/packages/cli/src/commands/status/__tests__/status.test.ts
+index c631c22..721b586 100644
+--- a/packages/cli/src/commands/status/__tests__/status.test.ts
++++ b/packages/cli/src/commands/status/__tests__/status.test.ts
+@@ -348,6 +348,99 @@ describe("status", { tags: ["slow"] }, () => {
+     `);
+   });
+ 
++  it("should output the status as JSON to stdout when format is json", async () => {
++    const cwd = await gitdir({
++      "package.json": JSON.stringify({
++        private: true,
++        name: "root-pkg",
++        workspaces: ["packages/*"],
++      }),
++      "package-lock.json": "",
++      "packages/pkg-a/package.json": JSON.stringify({
++        name: "pkg-a",
++        version: "1.0.0",
++      }),
++      ".changeset/config.json": JSON.stringify({}),
++    });
++
++    await exec("git", ["checkout", "-b", "new-branch"], {
++      nodeOptions: { cwd },
++    });
++
++    await outputFile(
++      path.join(cwd, "packages/pkg-a/a.js"),
++      'export default "updated a"',
++    );
++
++    await writeChangeset(
++      {
++        summary: "This is a summary",
++        releases: [{ name: "pkg-a", type: "minor" }],
++      },
++      cwd,
++    );
++
++    await git.add(".", cwd);
++    await git.commit("updated a", cwd);
++
++    const releaseObj = await status({ cwd, since: "main", format: "json" });
++
++    const stdoutWrites = vi
++      .mocked(process.stdout.write)
++      .mock.calls.map(([chunk]) => chunk)
++      .filter(
++        (chunk): chunk is string =>
++          typeof chunk === "string" && chunk.trimStart().startsWith("{"),
++      );
++
++    expect(stdoutWrites).toHaveLength(1);
++
++    const json = stdoutWrites[0];
++    expect(replaceHumanIds(JSON.parse(json))).toMatchInlineSnapshot(`
++      {
++        "changesets": [
++          {
++            "id": "~changeset-1~",
++            "releases": [
++              {
++                "name": "pkg-a",
++                "type": "minor",
++              },
++            ],
++            "summary": "This is a summary",
++          },
++        ],
++        "releases": [
++          {
++            "changesets": [
++              "~changeset-1~",
++            ],
++            "name": "pkg-a",
++            "newVersion": "1.1.0",
++            "oldVersion": "1.0.0",
++            "type": "minor",
++          },
++        ],
++      }
++    `);
++    expect(releaseObj).toEqual(JSON.parse(json));
++  });
++
++  it("should exit early with a non-zero error code when an unsupported format is given", async () => {
++    const cwd = await gitdir({
++      "package.json": JSON.stringify({
++        private: true,
++        name: "root-pkg",
++        workspaces: ["packages/*"],
++      }),
++      "package-lock.json": "",
++      ".changeset/config.json": JSON.stringify({}),
++    });
++
++    const promise = status({ cwd, format: "yaml" });
++    await expect(promise).rejects.toThrow();
++  });
++
+   it("should not exit early with a non-zero error code when there are no changed packages matching the pattern", async () => {
+     const cwd = await gitdir({
+       "package.json": JSON.stringify({
+diff --git a/packages/cli/src/commands/status/index.ts b/packages/cli/src/commands/status/index.ts
+index 7a8b3c4..44723e2 100644
+--- a/packages/cli/src/commands/status/index.ts
++++ b/packages/cli/src/commands/status/index.ts
+@@ -17,11 +17,21 @@ export interface StatusOptions {
+   since?: string;
+   verbose?: boolean;
+   output?: string;
++  format?: string;
+ }
+ 
+ export async function status(options?: StatusOptions) {
+   const cwd = options?.cwd ?? process.cwd();
+ 
++  if (options?.format != null && options.format !== "json") {
++    log.error(
++      `
++Invalid format: ${c.cyan(options.format)}. The only supported format is ${c.cyan("json")}.
++      `.trim(),
++    );
++    throw new ExitError(1);
++  }
++
+   const packages = await getPackages(cwd);
+   await ensureChangesetFolder(packages.rootDir);
+ 
+@@ -55,6 +65,14 @@ If this change doesn't need a release, run ${c.cyan("changeset add --empty")}.
+       path.resolve(cwd, options.output),
+       JSON.stringify(releasePlan, undefined, 2),
+     );
++  }
++
++  if (options?.format === "json") {
++    process.stdout.write(`${JSON.stringify(releasePlan, undefined, 2)}\n`);
++    return releasePlan;
++  }
++
++  if (options?.output) {
+     return;
+   }
+ 
+diff --git a/packages/cli/src/index.ts b/packages/cli/src/index.ts
+index 172ca4e..738169b 100644
+--- a/packages/cli/src/index.ts
++++ b/packages/cli/src/index.ts
+@@ -20,8 +20,12 @@ try {
+   ) {
+     updateSettings({ withGuide: true });
+   }
+-  // Show intro when running a command, except for --help and --version (has no command name)
+-  if (commandName != null) {
++  // Show intro when running a command, except for --help and --version (has no command name).
++  // `status --format json` writes machine-readable JSON to stdout meant for pipes,
++  // so skip the banner to keep stdout clean.
++  const isJsonStdout =
++    commandName === "status" && cli.options.format === "json";
++  if (commandName != null && !isJsonStdout) {
+     intro(`🦋 changeset v${manifest.version}`);
+   }
+ 

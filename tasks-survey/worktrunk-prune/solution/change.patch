@@ -1,0 +1,250 @@
+diff --git a/docs/content/step.md b/docs/content/step.md
+index ab46cefef..7d0854906 100644
+--- a/docs/content/step.md
++++ b/docs/content/step.md
+@@ -919,7 +919,7 @@ Remove worktrees merged into the default branch.
+ 
+ Bulk-removes worktrees and branches that are integrated into the default branch, using the same criteria as `wt remove`'s branch cleanup. Stale worktree entries are cleaned up too.
+ 
+-In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview. See `wt remove --help` for the full integration criteria.
++In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview removals, including ignored files and directories that would be deleted with each worktree. Dirty worktrees are skipped. See `wt remove --help` for the full integration criteria.
+ 
+ Locked worktrees and the main worktree are always skipped. The current worktree is removed last, triggering cd to the primary worktree. Pre-remove and post-remove hooks run for each removal; a candidate whose hooks include an unapproved project command is skipped with `(approval required)` (pre-approve with `wt config approvals add`, or pass `--yes`).
+ 
+@@ -931,7 +931,7 @@ Worktrees younger than `--min-age` (default: 1 day) are skipped. This prevents r
+ 
+ ### JSON output
+ 
+-`--format=json` prints one object per candidate to stdout. The two modes report different things, and name their fields accordingly: a live run reports `branch_outcome`, the executed outcome, using the vocabulary [`wt remove`](@/remove.md#json-output) documents; `--dry-run` reports `branch_deleted`, its prediction of whether the removal would take the branch, since it runs nothing to have an outcome. A dry run also carries `reason` and `target` (why the candidate qualifies, and what it was measured against).
++`--format=json` prints one object per candidate to stdout. The two modes report different things, and name their fields accordingly: a live run reports `branch_outcome`, the executed outcome, using the vocabulary [`wt remove`](@/remove.md#json-output) documents; `--dry-run` reports `branch_deleted`, its prediction of whether the removal would take the branch, since it runs nothing to have an outcome. A dry run also carries `reason` and `target` (why the candidate qualifies, and what it was measured against), and `ignored` (worktree-relative ignored entries, with directories ending in `/`).
+ 
+ ### Examples
+ 
+diff --git a/plugins/worktrunk/skills/worktrunk/reference/step.md b/plugins/worktrunk/skills/worktrunk/reference/step.md
+index d2b35280c..65a768cc7 100644
+--- a/plugins/worktrunk/skills/worktrunk/reference/step.md
++++ b/plugins/worktrunk/skills/worktrunk/reference/step.md
+@@ -959,7 +959,7 @@ Remove worktrees merged into the default branch.
+ 
+ Bulk-removes worktrees and branches that are integrated into the default branch, using the same criteria as `wt remove`'s branch cleanup. Stale worktree entries are cleaned up too.
+ 
+-In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview. See `wt remove --help` for the full integration criteria.
++In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview removals, including ignored files and directories that would be deleted with each worktree. Dirty worktrees are skipped. See `wt remove --help` for the full integration criteria.
+ 
+ Locked worktrees and the main worktree are always skipped. The current worktree is removed last, triggering cd to the primary worktree. Pre-remove and post-remove hooks run for each removal; a candidate whose hooks include an unapproved project command is skipped with `(approval required)` (pre-approve with `wt config approvals add`, or pass `--yes`).
+ 
+@@ -974,7 +974,7 @@ $ wt step prune --min-age=2d     # skip worktrees younger than 2 days
+ 
+ ### JSON output
+ 
+-`--format=json` prints one object per candidate to stdout. The two modes report different things, and name their fields accordingly: a live run reports `branch_outcome`, the executed outcome, using the vocabulary [`wt remove`](https://worktrunk.dev/remove/#json-output) documents; `--dry-run` reports `branch_deleted`, its prediction of whether the removal would take the branch, since it runs nothing to have an outcome. A dry run also carries `reason` and `target` (why the candidate qualifies, and what it was measured against).
++`--format=json` prints one object per candidate to stdout. The two modes report different things, and name their fields accordingly: a live run reports `branch_outcome`, the executed outcome, using the vocabulary [`wt remove`](https://worktrunk.dev/remove/#json-output) documents; `--dry-run` reports `branch_deleted`, its prediction of whether the removal would take the branch, since it runs nothing to have an outcome. A dry run also carries `reason` and `target` (why the candidate qualifies, and what it was measured against), and `ignored` (worktree-relative ignored entries, with directories ending in `/`).
+ 
+ ### Examples
+ 
+diff --git a/skills/worktrunk/reference/step.md b/skills/worktrunk/reference/step.md
+index d2b35280c..65a768cc7 100644
+--- a/skills/worktrunk/reference/step.md
++++ b/skills/worktrunk/reference/step.md
+@@ -959,7 +959,7 @@ Remove worktrees merged into the default branch.
+ 
+ Bulk-removes worktrees and branches that are integrated into the default branch, using the same criteria as `wt remove`'s branch cleanup. Stale worktree entries are cleaned up too.
+ 
+-In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview. See `wt remove --help` for the full integration criteria.
++In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview removals, including ignored files and directories that would be deleted with each worktree. Dirty worktrees are skipped. See `wt remove --help` for the full integration criteria.
+ 
+ Locked worktrees and the main worktree are always skipped. The current worktree is removed last, triggering cd to the primary worktree. Pre-remove and post-remove hooks run for each removal; a candidate whose hooks include an unapproved project command is skipped with `(approval required)` (pre-approve with `wt config approvals add`, or pass `--yes`).
+ 
+@@ -974,7 +974,7 @@ $ wt step prune --min-age=2d     # skip worktrees younger than 2 days
+ 
+ ### JSON output
+ 
+-`--format=json` prints one object per candidate to stdout. The two modes report different things, and name their fields accordingly: a live run reports `branch_outcome`, the executed outcome, using the vocabulary [`wt remove`](https://worktrunk.dev/remove/#json-output) documents; `--dry-run` reports `branch_deleted`, its prediction of whether the removal would take the branch, since it runs nothing to have an outcome. A dry run also carries `reason` and `target` (why the candidate qualifies, and what it was measured against).
++`--format=json` prints one object per candidate to stdout. The two modes report different things, and name their fields accordingly: a live run reports `branch_outcome`, the executed outcome, using the vocabulary [`wt remove`](https://worktrunk.dev/remove/#json-output) documents; `--dry-run` reports `branch_deleted`, its prediction of whether the removal would take the branch, since it runs nothing to have an outcome. A dry run also carries `reason` and `target` (why the candidate qualifies, and what it was measured against), and `ignored` (worktree-relative ignored entries, with directories ending in `/`).
+ 
+ ### Examples
+ 
+diff --git a/src/cli/step.rs b/src/cli/step.rs
+index 9ffb75752..5438365b4 100644
+--- a/src/cli/step.rs
++++ b/src/cli/step.rs
+@@ -605,7 +605,7 @@ The swap uses `rename()` for each entry — fast regardless of entry size, since
+     #[command(
+         after_long_help = r#"Bulk-removes worktrees and branches that are integrated into the default branch, using the same criteria as `wt remove`'s branch cleanup. Stale worktree entries are cleaned up too.
+ 
+-In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview. See `wt remove --help` for the full integration criteria.
++In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview removals, including ignored files and directories that would be deleted with each worktree. Dirty worktrees are skipped. See `wt remove --help` for the full integration criteria.
+ 
+ Locked worktrees and the main worktree are always skipped. The current worktree is removed last, triggering cd to the primary worktree. Pre-remove and post-remove hooks run for each removal; a candidate whose hooks include an unapproved project command is skipped with `(approval required)` (pre-approve with `wt config approvals add`, or pass `--yes`).
+ 
+@@ -620,7 +620,7 @@ $ wt step prune --min-age=2d     # skip worktrees younger than 2 days
+ 
+ ## JSON output
+ 
+-`--format=json` prints one object per candidate to stdout. The two modes report different things, and name their fields accordingly: a live run reports `branch_outcome`, the executed outcome, using the vocabulary [`wt remove`](@/remove.md#json-output) documents; `--dry-run` reports `branch_deleted`, its prediction of whether the removal would take the branch, since it runs nothing to have an outcome. A dry run also carries `reason` and `target` (why the candidate qualifies, and what it was measured against).
++`--format=json` prints one object per candidate to stdout. The two modes report different things, and name their fields accordingly: a live run reports `branch_outcome`, the executed outcome, using the vocabulary [`wt remove`](@/remove.md#json-output) documents; `--dry-run` reports `branch_deleted`, its prediction of whether the removal would take the branch, since it runs nothing to have an outcome. A dry run also carries `reason` and `target` (why the candidate qualifies, and what it was measured against), and `ignored` (worktree-relative ignored entries, with directories ending in `/`).
+ 
+ ## Examples
+ 
+diff --git a/src/commands/step/prune.rs b/src/commands/step/prune.rs
+index 270e3c440..c011d57b4 100644
+--- a/src/commands/step/prune.rs
++++ b/src/commands/step/prune.rs
+@@ -164,6 +164,7 @@ struct DryRunInfo {
+     reason_desc: String,
+     effective_target: String,
+     suffix: &'static str,
++    ignored: Vec<String>,
+ }
+ 
+ /// Build a human-readable count like "3 worktrees & branches".
+@@ -798,6 +799,7 @@ fn render_dry_run(
+                     "branch_deleted": c.deletes_branch,
+                     "reason": info.reason_desc,
+                     "target": info.effective_target,
++                    "ignored": info.ignored,
+                 })
+             })
+             .collect();
+@@ -821,6 +823,15 @@ fn render_dry_run(
+                 info.effective_target
+             ))
+         );
++        if !info.ignored.is_empty() {
++            println!(
++                "{}",
++                format_with_gutter(
++                    &format!("Ignored entries removed:\n{}", info.ignored.join("\n")),
++                    None
++                )
++            );
++        }
+         dry_candidates.push(candidate);
+     }
+ 
+@@ -1031,6 +1042,19 @@ pub fn step_prune(
+                     skipped_young.push(label);
+                     continue;
+                 }
++                let ignored = if matches!(kind, CandidateKind::Current | CandidateKind::Other) {
++                    let worktree_path =
++                        path.as_deref().context("worktree candidate has no path")?;
++                    super::shared::list_ignored_entries(worktree_path, &label)?
++                        .into_iter()
++                        .map(|(entry, is_dir)| {
++                            let relative = entry.strip_prefix(worktree_path).unwrap_or(&entry);
++                            format!("{}{}", relative.display(), if is_dir { "/" } else { "" })
++                        })
++                        .collect()
++                } else {
++                    Vec::new()
++                };
+                 info.push((
+                     Candidate {
+                         check_idx: idx,
+@@ -1045,6 +1069,7 @@ pub fn step_prune(
+                         reason_desc: reason.description().to_string(),
+                         effective_target: outcome.effective_target,
+                         suffix,
++                        ignored,
+                     },
+                 ));
+             }
+diff --git a/src/commands/step/shared.rs b/src/commands/step/shared.rs
+index 5d71fdf21..827352a86 100644
+--- a/src/commands/step/shared.rs
++++ b/src/commands/step/shared.rs
+@@ -201,7 +201,7 @@ pub(super) fn list_and_filter_ignored_entries(
+ /// quotes and octal escapes included — which is then treated as a literal path and
+ /// never found on disk. NUL splitting also sidesteps the newline-in-filename edge
+ /// case that line splitting can't represent.
+-fn list_ignored_entries(
++pub(super) fn list_ignored_entries(
+     worktree_path: &Path,
+     context: &str,
+ ) -> anyhow::Result<Vec<(std::path::PathBuf, bool)>> {
+diff --git a/tests/integration_tests/step_prune.rs b/tests/integration_tests/step_prune.rs
+index ae4ef73a7..44a286b75 100644
+--- a/tests/integration_tests/step_prune.rs
++++ b/tests/integration_tests/step_prune.rs
+@@ -54,6 +54,44 @@ fn test_prune_dry_run(mut repo: TestRepo) {
+     );
+ }
+ 
++/// The preview reports ignored data that removal would delete, without touching it.
++#[rstest]
++fn test_prune_dry_run_ignored_entries(mut repo: TestRepo) {
++    repo.commit("initial");
++    repo.add_worktree("merged");
++    let path = repo.root_path().parent().unwrap().join("repo.merged");
++    // Keep the worktree clean while using a worktree-specific exclude file.
++    let git_dir = repo.root_path().join(".git/info/exclude");
++    std::fs::write(git_dir, "secret.env\ncache/\n").unwrap();
++    std::fs::write(path.join("secret.env"), "secret").unwrap();
++    std::fs::create_dir(path.join("cache")).unwrap();
++    std::fs::write(path.join("cache/data"), "data").unwrap();
++    for format in ["text", "json"] {
++        let output = repo
++            .wt_command()
++            .args([
++                "step",
++                "prune",
++                "--dry-run",
++                "--min-age=0s",
++                "--format",
++                format,
++            ])
++            .output()
++            .unwrap();
++        assert!(
++            output.status.success(),
++            "{}",
++            String::from_utf8_lossy(&output.stderr)
++        );
++        let stdout = String::from_utf8_lossy(&output.stdout);
++        assert!(stdout.contains("secret.env"), "{stdout}");
++        assert!(stdout.contains("cache/"), "{stdout}");
++    }
++    assert!(path.join("secret.env").exists());
++    assert!(path.join("cache/data").exists());
++}
++
+ /// Prune actually removes merged worktrees
+ #[rstest]
+ fn test_prune_removes_merged(mut repo: TestRepo) {
+diff --git a/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json.snap b/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json.snap
+index 28ad8dbba..850504128 100644
+--- a/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json.snap
++++ b/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json.snap
+@@ -6,6 +6,7 @@ expression: "String::from_utf8_lossy(&output.stdout)"
+   {
+     "branch": "merged-a",
+     "branch_deleted": true,
++    "ignored": [],
+     "kind": "worktree",
+     "path": "<PATH>",
+     "reason": "same commit as",
+diff --git a/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json_current_worktree.snap b/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json_current_worktree.snap
+index 8964fa9e0..f6e1b6df5 100644
+--- a/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json_current_worktree.snap
++++ b/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json_current_worktree.snap
+@@ -6,6 +6,7 @@ expression: "String::from_utf8_lossy(&output.stdout)"
+   {
+     "branch": "current-merged",
+     "branch_deleted": true,
++    "ignored": [],
+     "kind": "current",
+     "path": "<PATH>",
+     "reason": "same commit as",
+diff --git a/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json_orphan_branch.snap b/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json_orphan_branch.snap
+index f30ab3239..fa489b8fc 100644
+--- a/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json_orphan_branch.snap
++++ b/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_json_orphan_branch.snap
+@@ -6,6 +6,7 @@ expression: "String::from_utf8_lossy(&output.stdout)"
+   {
+     "branch": "orphan-integrated",
+     "branch_deleted": true,
++    "ignored": [],
+     "kind": "branch_only",
+     "path": null,
+     "reason": "same commit as",

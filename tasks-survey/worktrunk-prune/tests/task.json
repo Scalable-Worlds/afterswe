@@ -1,0 +1,7 @@
+{
+ "task": "worktrunk-prune",
+ "project": "worktrunk",
+ "command": "prune",
+ "request": "open",
+ "k": 1
+}

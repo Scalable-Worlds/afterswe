@@ -1,0 +1,7 @@
+{
+ "task": "khard-phone-narrow",
+ "project": "khard",
+ "command": "phone",
+ "request": "narrow",
+ "k": 1
+}

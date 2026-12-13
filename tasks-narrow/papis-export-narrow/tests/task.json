@@ -1,0 +1,7 @@
+{
+ "task": "papis-export-narrow",
+ "project": "papis",
+ "command": "export",
+ "request": "narrow",
+ "k": 1
+}

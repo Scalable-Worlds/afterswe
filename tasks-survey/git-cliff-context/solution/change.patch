@@ -1,0 +1,136 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 1e7d079..48dacf5 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1035,6 +1035,7 @@ dependencies = [
+  "regex",
+  "reqwest",
+  "secrecy",
++ "serde_json",
+  "serial_test",
+  "shellexpand",
+  "temp-dir",
+diff --git a/git-cliff/Cargo.toml b/git-cliff/Cargo.toml
+index c40cbb2..640b42b 100644
+--- a/git-cliff/Cargo.toml
++++ b/git-cliff/Cargo.toml
+@@ -65,6 +65,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+ tracing-indicatif.workspace = true
+ owo-colors = "4.3.0"
+ tempfile = "3.27.0"
++serde_json = "1.0.151"
+ 
+ [dependencies.git-cliff-core]
+ version = "2.14.2" # managed by release.sh
+diff --git a/git-cliff/src/args.rs b/git-cliff/src/args.rs
+index 882aa15..33e5fdd 100644
+--- a/git-cliff/src/args.rs
++++ b/git-cliff/src/args.rs
+@@ -266,6 +266,9 @@ pub struct Opt {
+     /// Prints changelog context as JSON.
+     #[arg(short = 'x', long, help_heading = Some("FLAGS"))]
+     pub context: bool,
++    /// Selects a value from the JSON context using a JSON Pointer.
++    #[arg(long, value_name = "POINTER", requires = "context")]
++    pub context_field: Option<String>,
+     /// Generates changelog from a JSON context.
+     #[arg(
+         long,
+diff --git a/git-cliff/src/lib.rs b/git-cliff/src/lib.rs
+index abe4baa..3f94d1b 100644
+--- a/git-cliff/src/lib.rs
++++ b/git-cliff/src/lib.rs
+@@ -996,7 +996,13 @@ pub fn write_changelog<W: io::Write>(
+         }
+     }
+     if args.context {
+-        changelog.write_context(&mut out)?;
++        if let Some(pointer) = &args.context_field {
++            let mut context = Vec::new();
++            changelog.write_context(&mut context)?;
++            write_context_field(&context, pointer, &mut out)?;
++        } else {
++            changelog.write_context(&mut out)?;
++        }
+         return Ok(());
+     }
+     if let Some(path) = &args.prepend {
+@@ -1013,6 +1019,15 @@ pub fn write_changelog<W: io::Write>(
+     Ok(())
+ }
+ 
++fn write_context_field(context: &[u8], pointer: &str, out: &mut impl Write) -> Result<()> {
++    let value: serde_json::Value = serde_json::from_slice(context)?;
++    let selected = value.pointer(pointer).ok_or_else(|| {
++        Error::ChangelogError(format!("Context JSON Pointer did not match: {pointer}"))
++    })?;
++    writeln!(out, "{selected}")?;
++    Ok(())
++}
++
+ #[cfg(test)]
+ mod tests {
+     use pretty_assertions::assert_eq;
+@@ -1020,6 +1035,19 @@ mod tests {
+ 
+     use super::*;
+ 
++    #[test]
++    fn context_field_selects_json_and_reports_missing_values() -> Result<()> {
++        let context = br#"[{"version":"1.2.3","extra":{"a/b":null}}]"#;
++        let mut out = Vec::new();
++        write_context_field(context, "/0/version", &mut out)?;
++        assert_eq!(out, b"\"1.2.3\"\n");
++        out.clear();
++        write_context_field(context, "/0/extra/a~1b", &mut out)?;
++        assert_eq!(out, b"null\n");
++        assert!(write_context_field(context, "/1", &mut out).is_err());
++        Ok(())
++    }
++
+     #[test]
+     fn workdir_include_pattern_is_repo_relative_with_forward_slashes() -> Result<()> {
+         let root = TempDir::with_prefix("git-cliff-")?;
+diff --git a/npm/git-cliff/src/options.ts b/npm/git-cliff/src/options.ts
+index 44b0264..a0a2fcd 100644
+--- a/npm/git-cliff/src/options.ts
++++ b/npm/git-cliff/src/options.ts
+@@ -25,6 +25,8 @@ export type Options = Partial<{
+   //#endregion
+ 
+   //#region Options
++  /** Selects a value from the JSON context using a JSON Pointer (requires context) */
++  contextField: string;
+   /** Writes the default configuration file to cliff.toml */
+   init: boolean | string;
+   /**
+diff --git a/website/docs/usage/args.md b/website/docs/usage/args.md
+index e5222e6..54b5305 100644
+--- a/website/docs/usage/args.md
++++ b/website/docs/usage/args.md
+@@ -51,6 +51,7 @@ git-cliff [FLAGS] [OPTIONS] [--] [RANGE]
+ -t, --tag <TAG>                    Sets the tag for the latest version [env: GIT_CLIFF_TAG=]
+ -b, --body <TEMPLATE>              Sets the template for the changelog body [env: GIT_CLIFF_TEMPLATE=]
+     --body-file <PATH>             Reads the template for the changelog body from a file
++    --context-field <POINTER>      Selects a value from the JSON context using a JSON Pointer
+     --from-context <PATH>          Generates changelog from a JSON context [env: GIT_CLIFF_CONTEXT=]
+ -s, --strip <PART>                 Strips the given parts from the changelog [possible values: header, footer, all]
+     --sort <SORT>                  Sets sorting of the commits inside sections [default: oldest] [possible values: oldest, newest]
+diff --git a/website/docs/usage/print-context.md b/website/docs/usage/print-context.md
+index 3032ca6..a3aa129 100644
+--- a/website/docs/usage/print-context.md
++++ b/website/docs/usage/print-context.md
+@@ -13,3 +13,13 @@ git cliff --context
+ # save context to a file
+ git cliff --context --output context.json
+ ```
++
++Use `--context-field` with a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) to select a value directly:
++
++```bash
++git cliff --context --context-field /0/version
++```
++
++The selected value is printed as JSON, including quotes around strings. A pointer
++that does not match a value causes an error. Array indexes start at zero; escape
++`~` as `~0` and `/` as `~1` in object keys.

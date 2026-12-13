@@ -1,0 +1,36 @@
+diff --git a/src/import.rs b/src/import.rs
+index 3ddeb31..bf3dc36 100644
+--- a/src/import.rs
++++ b/src/import.rs
+@@ -54,14 +54,21 @@ pub(crate) fn run(importer: &impl Importer, db: &mut Database) -> Result<()> {
+     let stderr = io::stderr();
+     let mut stderr = stderr.lock();
+ 
++    let (mut imported, mut skipped) = (0usize, 0usize);
++
+     for entry in importer.dirs()? {
+         match entry {
+-            Ok(dir) if exclude_dirs.iter().any(|glob| glob.matches(&dir.path)) => {}
++            Ok(dir) if exclude_dirs.iter().any(|glob| glob.matches(&dir.path)) => skipped += 1,
+             Ok(dir) if Path::new(&*dir.path).is_relative() => {
++                skipped += 1;
+                 _ = writeln!(stderr, "skipping relative path: {:?}", dir.path);
+             }
+-            Ok(dir) => db.add_unchecked(dir.path, dir.rank, dir.last_accessed),
++            Ok(dir) => {
++                imported += 1;
++                db.add_unchecked(dir.path, dir.rank, dir.last_accessed);
++            }
+             Err(e) => {
++                skipped += 1;
+                 let location = match &e.path {
+                     Some(path) => format!("{}:{}", path.display(), e.line_num),
+                     None => format!("line {}", e.line_num),
+@@ -77,5 +84,7 @@ pub(crate) fn run(importer: &impl Importer, db: &mut Database) -> Result<()> {
+         db.age(max_age);
+     }
+ 
++    _ = writeln!(stderr, "Imported {imported} entries ({skipped} skipped).");
++
+     Ok(())
+ }

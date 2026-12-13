@@ -1,0 +1,7 @@
+{
+ "task": "openspec-status",
+ "project": "openspec",
+ "command": "status",
+ "request": "open",
+ "k": 1
+}

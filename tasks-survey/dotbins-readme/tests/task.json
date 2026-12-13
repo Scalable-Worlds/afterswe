@@ -1,0 +1,7 @@
+{
+ "task": "dotbins-readme",
+ "project": "dotbins",
+ "command": "readme",
+ "request": "open",
+ "k": 1
+}

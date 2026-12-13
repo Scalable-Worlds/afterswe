@@ -1,0 +1,34 @@
+diff --git a/cmd/bd/list_format.go b/cmd/bd/list_format.go
+index 9c29ec946..3cd81099b 100644
+--- a/cmd/bd/list_format.go
++++ b/cmd/bd/list_format.go
+@@ -56,18 +56,25 @@ func formatPrettyIssue(issue *types.Issue) string {
+ 		typeBadge = ui.TypeBugStyle.Render("[bug]") + " "
+ 	}
+ 
+-	// Format: STATUS_ICON ID PRIORITY [Type] Title
++	// Assignee goes last so the trailing "@who" never shifts the title column.
++	assigneeStr := ""
++	if issue.Assignee != "" {
++		assigneeStr = " @" + issue.Assignee
++	}
++
++	// Format: STATUS_ICON ID PRIORITY [Type] Title @assignee
+ 	// Closed issues: entire line is muted
+ 	if issue.Status == types.StatusClosed {
+-		return fmt.Sprintf("%s %s %s %s%s",
++		return fmt.Sprintf("%s %s %s %s%s%s",
+ 			statusIcon,
+ 			ui.RenderMuted(issue.ID),
+ 			ui.RenderMuted(fmt.Sprintf("P%d", issue.Priority)),
+ 			ui.RenderMuted(string(issue.IssueType)),
+-			ui.RenderMuted(" "+issue.Title))
++			ui.RenderMuted(" "+issue.Title),
++			ui.RenderMuted(assigneeStr))
+ 	}
+ 
+-	return fmt.Sprintf("%s %s %s %s%s", statusIcon, issue.ID, priorityTag, typeBadge, issue.Title)
++	return fmt.Sprintf("%s %s %s %s%s%s", statusIcon, issue.ID, priorityTag, typeBadge, issue.Title, assigneeStr)
+ }
+ 
+ // formatPrettyIssueWithContext formats an issue with optional parent epic annotation

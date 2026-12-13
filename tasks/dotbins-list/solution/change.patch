@@ -1,0 +1,123 @@
+diff --git a/README.md b/README.md
+index f8595c4..492f1d4 100755
+--- a/README.md
++++ b/README.md
+@@ -857,6 +857,12 @@ List all available tools in your configuration:
+ dotbins list
+ ```
+ 
++Search tool names, repositories, and binary names (case-insensitive substring match):
++
++```bash
++dotbins list search-term
++```
++
+ Install or update all tools for all configured platforms:
+ 
+ ```bash
+diff --git a/docs/usage.md b/docs/usage.md
+index 3248fb9..d488687 100644
+--- a/docs/usage.md
++++ b/docs/usage.md
+@@ -138,6 +138,12 @@ List all available tools in your configuration:
+ dotbins list
+ ```
+ 
++Search tool names, repositories, and binary names (case-insensitive substring match):
++
++```bash
++dotbins list search-term
++```
++
+ Install or update all tools for all configured platforms:
+ 
+ ```bash
+diff --git a/dotbins/cli.py b/dotbins/cli.py
+index eacd9b9..db2cac0 100644
+--- a/dotbins/cli.py
++++ b/dotbins/cli.py
+@@ -13,14 +13,21 @@ from .config import DEFAULT_TOOLS_DIR, Config, RawToolConfigDict, build_tool_con
+ from .utils import current_platform, log, replace_home_in_path
+ 
+ 
+-def _list_tools(config: Config) -> None:
+-    """List all tools defined in the configuration file.
+-
+-    Prints each tool name along with its GitHub repository.
+-    """
++def _list_tools(config: Config, query: str | None = None) -> None:
++    """List configured tools, optionally matching a name, repository, or binary."""
++    matches = [
++        (name, tool)
++        for name, tool in config.tools.items()
++        if query is None
++        or any(
++            query.casefold() in value.casefold() for value in (name, tool.repo, *tool.binary_name)
++        )
++    ]
+     log("Available tools:", "info", "🔧")
+-    for tool, tool_config in config.tools.items():
+-        log(f"  {tool} (from {tool_config.repo})", "success")
++    if query is not None and not matches:
++        log(f"No tools match {query!r}.", "info")
++    for name, tool in matches:
++        log(f"  {name} (from {tool.repo})", "success")
+ 
+ 
+ _SAMPLE_CONFIG = f"""\
+@@ -262,10 +269,15 @@ def create_parser() -> argparse.ArgumentParser:
+     )
+ 
+     # list command
+-    _list_parser = subparsers.add_parser(
++    list_parser = subparsers.add_parser(
+         "list",
+         help="List all available tools defined in your configuration",
+     )
++    list_parser.add_argument(
++        "query",
++        nargs="?",
++        help="Filter by tool name, repository, or binary name (case-insensitive)",
++    )
+ 
+     # status command
+     _status_parser = subparsers.add_parser(
+@@ -358,7 +370,7 @@ def main() -> None:  # pragma: no cover
+         if args.command == "init":
+             _initialize(config)
+         elif args.command == "list":
+-            _list_tools(config)
++            _list_tools(config, args.query)
+         elif args.command == "sync":
+             config.sync_tools(
+                 tools=args.tools,
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+index cefec56..16e6922 100644
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -178,3 +178,25 @@ def test_get_tool_with_asset_pattern(tmp_path: Path) -> None:
+     for platform_patterns in tool_config.asset_patterns.values():
+         for pattern in platform_patterns.values():
+             assert pattern == "bun-linux-x64-baseline.zip"
++
++
++def test_list_search(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
++    """Search configured names, repositories and binaries without case sensitivity."""
++    config = Config(
++        tools={
++            "finder": build_tool_config(
++                tool_name="finder", raw_data={"repo": "Owner/Project", "binary_name": ["needle"]}
++            ),
++            "other": build_tool_config(tool_name="other", raw_data={"repo": "else/other"}),
++        },
++        tools_dir=tmp_path,
++    )
++    for query in ("FIND", "owner/pro", "NEED"):
++        cli._list_tools(config, query)
++        output = capsys.readouterr().out
++        assert "finder" in output
++        assert "else/other" not in output
++
++    cli._list_tools(config, "absent")
++    assert "No tools match" in capsys.readouterr().out
++    assert cli.create_parser().parse_args(["list", "needle"]).query == "needle"

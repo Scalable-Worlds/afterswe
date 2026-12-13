@@ -1,0 +1,100 @@
+diff --git a/README.md b/README.md
+index f8595c4..ff496b4 100755
+--- a/README.md
++++ b/README.md
+@@ -261,6 +261,12 @@ dotbins sync --pin-to-manifest
+ dotbins status
+ ```
+ 
++Check installed tools against their latest configured releases (requires network access):
++
++```bash
++dotbins status --check-updates
++```
++
+ After updating, a summary is displayed showing what was installed, skipped, or had errors.
+ 
+ ### Quick Install with `dotbins get`
+diff --git a/dotbins/cli.py b/dotbins/cli.py
+index eacd9b9..e29194b 100644
+--- a/dotbins/cli.py
++++ b/dotbins/cli.py
+@@ -302,6 +302,11 @@ def create_parser() -> argparse.ArgumentParser:
+         type=str,
+         help="Filter by architecture (e.g., amd64, arm64)",
+     )
++    _status_parser.add_argument(
++        "--check-updates",
++        action="store_true",
++        help="Check configured tools against their latest releases (uses the network)",
++    )
+ 
+     # Add readme command
+     readme_parser = subparsers.add_parser(
+@@ -384,12 +389,16 @@ def main() -> None:  # pragma: no cover
+             if args.current:
+                 platform, arch = current_platform()
+ 
++            if args.check_updates:
++                config.set_latest_releases()
++
+             # If both --compact and --full are specified, --compact takes precedence
+             config.manifest.print(
+                 config,
+                 compact=not args.full,
+                 platform=platform,
+                 architecture=arch,
++                check_updates=args.check_updates,
+             )
+ 
+     except Exception as e:
+diff --git a/dotbins/manifest.py b/dotbins/manifest.py
+index 4404e17..21ca199 100644
+--- a/dotbins/manifest.py
++++ b/dotbins/manifest.py
+@@ -229,6 +229,7 @@ class Manifest:
+         compact: bool = False,
+         platform: str | None = None,
+         architecture: str | None = None,
++        check_updates: bool = False,
+     ) -> None:
+         """Show versions of installed tools and list missing tools defined in config.
+ 
+@@ -275,6 +276,37 @@ class Manifest:
+ 
+             console.print(tip)
+ 
++        if check_updates:
++            update_table = Table(title="⬆️ Updates Available")
++            update_table.add_column("Tool", style="cyan")
++            update_table.add_column("Installed", style="yellow")
++            update_table.add_column("Latest", style="green")
++            update_table.add_column("Platform", style="dim")
++            outdated = False
++            unchecked: set[str] = set()
++            for spec in sorted(installed_tools):
++                tool_config = config.tools.get(spec.name)
++                release = tool_config._release_info if tool_config else None
++                latest = release.get("tag_name") if release else None
++                info = self.get_tool_info(spec.name, spec.platform, spec.architecture)
++                if info and latest and info.get("tag") != latest:
++                    outdated = True
++                    update_table.add_row(
++                        spec.name, info["tag"], latest,
++                        f"{spec.platform}/{spec.architecture}",
++                    )
++                elif info and not latest:
++                    unchecked.add(spec.name)
++            if outdated:
++                console.print("\n")
++                console.print(update_table)
++                console.print("\n[bold]Tip:[/] Run [cyan]dotbins sync[/] to update tools")
++            elif unchecked:
++                console.print("\n[dim]Could not check latest release for: "
++                              f"{', '.join(sorted(unchecked))}.[/]")
++            else:
++                console.print("\n[green]All installed tools are up to date.[/]")
++
+     def _maybe_convert_legacy_manifest(self) -> None:
+         """Convert legacy manifest format from v1 to v2."""
+         legacy_file = self.manifest_file.parent / "versions.json"

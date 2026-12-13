@@ -1,0 +1,7 @@
+{
+ "task": "openspec-list-narrow",
+ "project": "openspec",
+ "command": "list",
+ "request": "narrow",
+ "k": 1
+}

@@ -1,0 +1,184 @@
+diff --git a/docs/content/step.md b/docs/content/step.md
+index ab46cefef..50f53f0d0 100644
+--- a/docs/content/step.md
++++ b/docs/content/step.md
+@@ -919,7 +919,7 @@ Remove worktrees merged into the default branch.
+ 
+ Bulk-removes worktrees and branches that are integrated into the default branch, using the same criteria as `wt remove`'s branch cleanup. Stale worktree entries are cleaned up too.
+ 
+-In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview. See `wt remove --help` for the full integration criteria.
++In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview each candidate and the age of its last commit. See `wt remove --help` for the full integration criteria.
+ 
+ Locked worktrees and the main worktree are always skipped. The current worktree is removed last, triggering cd to the primary worktree. Pre-remove and post-remove hooks run for each removal; a candidate whose hooks include an unapproved project command is skipped with `(approval required)` (pre-approve with `wt config approvals add`, or pass `--yes`).
+ 
+diff --git a/plugins/worktrunk/skills/worktrunk/reference/step.md b/plugins/worktrunk/skills/worktrunk/reference/step.md
+index d2b35280c..513ecd83a 100644
+--- a/plugins/worktrunk/skills/worktrunk/reference/step.md
++++ b/plugins/worktrunk/skills/worktrunk/reference/step.md
+@@ -959,7 +959,7 @@ Remove worktrees merged into the default branch.
+ 
+ Bulk-removes worktrees and branches that are integrated into the default branch, using the same criteria as `wt remove`'s branch cleanup. Stale worktree entries are cleaned up too.
+ 
+-In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview. See `wt remove --help` for the full integration criteria.
++In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview each candidate and the age of its last commit. See `wt remove --help` for the full integration criteria.
+ 
+ Locked worktrees and the main worktree are always skipped. The current worktree is removed last, triggering cd to the primary worktree. Pre-remove and post-remove hooks run for each removal; a candidate whose hooks include an unapproved project command is skipped with `(approval required)` (pre-approve with `wt config approvals add`, or pass `--yes`).
+ 
+diff --git a/skills/worktrunk/reference/step.md b/skills/worktrunk/reference/step.md
+index d2b35280c..513ecd83a 100644
+--- a/skills/worktrunk/reference/step.md
++++ b/skills/worktrunk/reference/step.md
+@@ -959,7 +959,7 @@ Remove worktrees merged into the default branch.
+ 
+ Bulk-removes worktrees and branches that are integrated into the default branch, using the same criteria as `wt remove`'s branch cleanup. Stale worktree entries are cleaned up too.
+ 
+-In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview. See `wt remove --help` for the full integration criteria.
++In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview each candidate and the age of its last commit. See `wt remove --help` for the full integration criteria.
+ 
+ Locked worktrees and the main worktree are always skipped. The current worktree is removed last, triggering cd to the primary worktree. Pre-remove and post-remove hooks run for each removal; a candidate whose hooks include an unapproved project command is skipped with `(approval required)` (pre-approve with `wt config approvals add`, or pass `--yes`).
+ 
+diff --git a/src/cli/step.rs b/src/cli/step.rs
+index 9ffb75752..5ab02dafa 100644
+--- a/src/cli/step.rs
++++ b/src/cli/step.rs
+@@ -605,7 +605,7 @@ The swap uses `rename()` for each entry — fast regardless of entry size, since
+     #[command(
+         after_long_help = r#"Bulk-removes worktrees and branches that are integrated into the default branch, using the same criteria as `wt remove`'s branch cleanup. Stale worktree entries are cleaned up too.
+ 
+-In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview. See `wt remove --help` for the full integration criteria.
++In `wt list`, candidates show `_` (same commit) or `⊂` (content integrated). Run `--dry-run` to preview each candidate and the age of its last commit. See `wt remove --help` for the full integration criteria.
+ 
+ Locked worktrees and the main worktree are always skipped. The current worktree is removed last, triggering cd to the primary worktree. Pre-remove and post-remove hooks run for each removal; a candidate whose hooks include an unapproved project command is skipped with `(approval required)` (pre-approve with `wt config approvals add`, or pass `--yes`).
+ 
+diff --git a/src/commands/step/prune.rs b/src/commands/step/prune.rs
+index 270e3c440..6e8759895 100644
+--- a/src/commands/step/prune.rs
++++ b/src/commands/step/prune.rs
+@@ -164,6 +164,7 @@ struct DryRunInfo {
+     reason_desc: String,
+     effective_target: String,
+     suffix: &'static str,
++    commit_age: Option<String>,
+ }
+ 
+ /// Build a human-readable count like "3 worktrees & branches".
+@@ -814,11 +815,12 @@ fn render_dry_run(
+         println!(
+             "{}",
+             info_message(cformat!(
+-                "<bold>{}</>{} — {} {}",
++                "<bold>{}</>{} — {} {} (last commit: {})",
+                 candidate.label,
+                 info.suffix,
+                 info.reason_desc,
+-                info.effective_target
++                info.effective_target,
++                info.commit_age.as_deref().unwrap_or("unknown")
+             ))
+         );
+         dry_candidates.push(candidate);
+@@ -1045,6 +1047,20 @@ pub fn step_prune(
+                         reason_desc: reason.description().to_string(),
+                         effective_target: outcome.effective_target,
+                         suffix,
++                        commit_age: if format == crate::cli::SwitchFormat::Json {
++                            None
++                        } else {
++                            repo.run_command(&[
++                                "show",
++                                "-s",
++                                "--format=%ct",
++                                &item.integration_ref,
++                                "--",
++                            ])
++                            .ok()
++                            .and_then(|output| output.trim().parse::<i64>().ok())
++                            .map(crate::display::format_relative_time_short)
++                        },
+                     },
+                 ));
+             }
+diff --git a/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run.snap b/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run.snap
+index 517f4e67c..bf0d66daa 100644
+--- a/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run.snap
++++ b/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run.snap
+@@ -46,8 +46,8 @@ info:
+ success: true
+ exit_code: 0
+ ----- stdout -----
+-[2m○[22m [1mmerged-a[22m — same commit as main
+-[2m○[22m [1mmerged-b[22m — same commit as main
++[2m○[22m [1mmerged-a[22m — same commit as main (last commit: 1d)
++[2m○[22m [1mmerged-b[22m — same commit as main (last commit: 1d)
+ [2m↳[22m [2m2 worktrees & branches would be removed (dry run)[22m
+ 
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_mixed_worktrees_and_branches.snap b/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_mixed_worktrees_and_branches.snap
+index 8e53a10d1..cb92a46e8 100644
+--- a/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_mixed_worktrees_and_branches.snap
++++ b/tests/snapshots/integration__integration_tests__step_prune__prune_dry_run_mixed_worktrees_and_branches.snap
+@@ -45,9 +45,9 @@ info:
+ success: true
+ exit_code: 0
+ ----- stdout -----
+-[2m○[22m [1mmerged-a[22m — same commit as main
+-[2m○[22m [1mmerged-b[22m — same commit as main
+-[2m○[22m [1morphan-integrated[22m (branch only) — same commit as main
++[2m○[22m [1mmerged-a[22m — same commit as main (last commit: 5y)
++[2m○[22m [1mmerged-b[22m — same commit as main (last commit: 5y)
++[2m○[22m [1morphan-integrated[22m (branch only) — same commit as main (last commit: 5y)
+ [2m↳[22m [2m2 worktrees & branches, 1 branch would be removed (dry run)[22m
+ 
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__step_prune__prune_min_age_passes.snap b/tests/snapshots/integration__integration_tests__step_prune__prune_min_age_passes.snap
+index 751e32425..6b43e2c3f 100644
+--- a/tests/snapshots/integration__integration_tests__step_prune__prune_min_age_passes.snap
++++ b/tests/snapshots/integration__integration_tests__step_prune__prune_min_age_passes.snap
+@@ -45,7 +45,7 @@ info:
+ success: true
+ exit_code: 0
+ ----- stdout -----
+-[2m○[22m [1mold-merged[22m — same commit as main
++[2m○[22m [1mold-merged[22m — same commit as main (last commit: 5y)
+ [2m↳[22m [2m1 worktree & branch would be removed (dry run)[22m
+ 
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__step_prune__prune_skips_unmerged_detached.snap b/tests/snapshots/integration__integration_tests__step_prune__prune_skips_unmerged_detached.snap
+index 2b63491a0..43e65cfae 100644
+--- a/tests/snapshots/integration__integration_tests__step_prune__prune_skips_unmerged_detached.snap
++++ b/tests/snapshots/integration__integration_tests__step_prune__prune_skips_unmerged_detached.snap
+@@ -46,7 +46,7 @@ info:
+ success: true
+ exit_code: 0
+ ----- stdout -----
+-[2m○[22m [1mmerged-branch[22m — same commit as main
++[2m○[22m [1mmerged-branch[22m — same commit as main (last commit: 1d)
+ [2m↳[22m [2m1 worktree & branch would be removed (dry run)[22m
+ 
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__step_prune__prune_squash_merged_same_files_modified.snap b/tests/snapshots/integration__integration_tests__step_prune__prune_squash_merged_same_files_modified.snap
+index 3cec35c9f..6c0e01b7e 100644
+--- a/tests/snapshots/integration__integration_tests__step_prune__prune_squash_merged_same_files_modified.snap
++++ b/tests/snapshots/integration__integration_tests__step_prune__prune_squash_merged_same_files_modified.snap
+@@ -46,7 +46,7 @@ info:
+ success: true
+ exit_code: 0
+ ----- stdout -----
+-[2m○[22m [1mfeature-squash[22m — all changes in main
++[2m○[22m [1mfeature-squash[22m — all changes in main (last commit: 1d)
+ [2m↳[22m [2m1 worktree & branch would be removed (dry run)[22m
+ 
+ ----- stderr -----
+diff --git a/tests/snapshots/integration__integration_tests__step_prune__prune_stale_plus_young.snap b/tests/snapshots/integration__integration_tests__step_prune__prune_stale_plus_young.snap
+index a2987a2d7..9a13aaae5 100644
+--- a/tests/snapshots/integration__integration_tests__step_prune__prune_stale_plus_young.snap
++++ b/tests/snapshots/integration__integration_tests__step_prune__prune_stale_plus_young.snap
+@@ -45,7 +45,7 @@ info:
+ success: true
+ exit_code: 0
+ ----- stdout -----
+-[2m○[22m [1mstale-branch[22m (stale) — same commit as main
++[2m○[22m [1mstale-branch[22m (stale) — same commit as main (last commit: 30m)
+ [2m↳[22m [2m1 branch would be removed (dry run)[22m
+ 
+ ----- stderr -----

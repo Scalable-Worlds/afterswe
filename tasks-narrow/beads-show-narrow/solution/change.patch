@@ -1,0 +1,17 @@
+diff --git a/cmd/bd/show_format.go b/cmd/bd/show_format.go
+index 408f2dae2..b66db5e9f 100644
+--- a/cmd/bd/show_format.go
++++ b/cmd/bd/show_format.go
+@@ -255,7 +255,11 @@ func formatDependencyLine(prefix string, dep *types.IssueWithDependencyMetadata)
+ func printDepSection(sec depSection) {
+ 	fmt.Printf("\n%s\n", ui.RenderBold(sec.Heading))
+ 	for _, dep := range sec.Deps {
+-		fmt.Println(formatDependencyLine(sec.Glyph, dep))
++		line := formatDependencyLine(sec.Glyph, dep)
++		if dep.Assignee != "" {
++			line += " " + ui.RenderMuted("@"+dep.Assignee)
++		}
++		fmt.Println(line)
+ 	}
+ }
+ 

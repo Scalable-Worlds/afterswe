@@ -1,0 +1,298 @@
+diff --git a/docs/cli.rst b/docs/cli.rst
+index 78c33b8..3e722fb 100644
+--- a/docs/cli.rst
++++ b/docs/cli.rst
+@@ -629,6 +629,8 @@ You can run the equivalent of the :ref:`analyze-tables <cli_analyze_tables>` com
+       Blank rows: 0
+ 
+       Distinct values: 2
++      Minimum: 1
++      Maximum: 2
+ 
+     dogs.name: (2/3)
+ 
+@@ -637,6 +639,8 @@ You can run the equivalent of the :ref:`analyze-tables <cli_analyze_tables>` com
+       Blank rows: 0
+ 
+       Distinct values: 2
++      Minimum: Cleo
++      Maximum: Pancakes
+ 
+     dogs.age: (3/3)
+ 
+@@ -645,6 +649,8 @@ You can run the equivalent of the :ref:`analyze-tables <cli_analyze_tables>` com
+       Blank rows: 0
+ 
+       Distinct values: 2
++      Minimum: 2
++      Maximum: 4
+ 
+ You can output SQL that will both create the tables and insert the full data used to populate the in-memory database using ``--dump``:
+ 
+@@ -1054,9 +1060,13 @@ The ``_analyze_tables_`` table has the following schema:
+         "num_distinct" INTEGER,
+         "most_common" TEXT,
+         "least_common" TEXT,
++        "min" BLOB,
++        "max" BLOB,
+         PRIMARY KEY ("table", "column")
+     );
+ 
++The ``min`` and ``max`` columns store the smallest and largest value in each column, with their original types preserved.
++
+ The ``most_common`` and ``least_common`` columns will contain nested JSON arrays of the most common and least common values that look like this:
+ 
+ .. code-block:: json
+diff --git a/docs/python-api.rst b/docs/python-api.rst
+index 78f73f2..d77eff3 100644
+--- a/docs/python-api.rst
++++ b/docs/python-api.rst
+@@ -1565,6 +1565,12 @@ And returns a ``ColumnDetails`` named tuple with the following fields:
+ ``least_common``
+     The ``N`` least common values as a list of ``(value, count)`` tuples`, or ``None`` if the table is entirely distinct or if the number of distinct values is less than N (since they will already have been returned in ``most_common``)
+ 
++``min``
++    The smallest value in the column, or ``None`` if every value is null
++
++``max``
++    The largest value in the column, or ``None`` if every value is null
++
+ .. _python_api_add_column:
+ 
+ Adding columns
+diff --git a/sqlite_utils/cli.py b/sqlite_utils/cli.py
+index b684662..7737adf 100644
+--- a/sqlite_utils/cli.py
++++ b/sqlite_utils/cli.py
+@@ -3105,7 +3105,12 @@ def _analyze(db, tables, columns, save, common_limit=10, no_most=False, no_least
+         )
+         if save:
+             db["_analyze_tables_"].insert(
+-                column_details._asdict(), pk=("table", "column"), replace=True
++                column_details._asdict(),
++                pk=("table", "column"),
++                # BLOB gives min/max no type affinity, so values of any type
++                # are stored exactly as they were found in the column
++                columns={"min": "BLOB", "max": "BLOB"},
++                replace=True,
+             )
+         most_common_rendered = ""
+         if column_details.num_null != column_details.total_rows:
+@@ -3115,6 +3120,11 @@ def _analyze(db, tables, columns, save, common_limit=10, no_most=False, no_least
+         least_common_rendered = _render_common(
+             "\n\n  Least common:", column_details.least_common
+         )
++        min_max_rendered = ""
++        if column_details.num_null != column_details.total_rows:
++            min_max_rendered = (
++                f"\n  Minimum: {column_details.min}\n  Maximum: {column_details.max}"
++            )
+         details = (
+             (
+                 textwrap.dedent("""
+@@ -3124,12 +3134,13 @@ def _analyze(db, tables, columns, save, common_limit=10, no_most=False, no_least
+           Null rows: {num_null}
+           Blank rows: {num_blank}
+ 
+-          Distinct values: {num_distinct}{most_common_rendered}{least_common_rendered}
++          Distinct values: {num_distinct}{min_max_rendered}{most_common_rendered}{least_common_rendered}
+         """)
+                 .strip()
+                 .format(
+                     i=i + 1,
+                     total=len(todo),
++                    min_max_rendered=min_max_rendered,
+                     most_common_rendered=most_common_rendered,
+                     least_common_rendered=least_common_rendered,
+                     **column_details._asdict(),
+diff --git a/sqlite_utils/db.py b/sqlite_utils/db.py
+index ce0866c..59459dc 100644
+--- a/sqlite_utils/db.py
++++ b/sqlite_utils/db.py
+@@ -216,6 +216,8 @@ ColumnDetails = namedtuple(
+         "num_distinct",
+         "most_common",
+         "least_common",
++        "min",
++        "max",
+     ),
+ )
+ ColumnDetails.__doc__ = """
+@@ -245,6 +247,12 @@ Summary information about a column, see :ref:`python_api_analyze_column`.
+ ``least_common``
+     The ``N`` least common values as a list of ``(value, count)`` tuples, or ``None`` if the table is entirely distinct
+     or if the number of distinct values is less than N (since they will already have been returned in ``most_common``)
++
++``min``
++    The smallest value in the column, or ``None`` if every value is null
++
++``max``
++    The largest value in the column, or ``None`` if every value is null
+ """
+ 
+ 
+@@ -5519,6 +5527,9 @@ class Table(Queryable):
+         num_distinct = db.execute(
+             f"select count(distinct {column_quoted}) from {table_quoted}"
+         ).fetchone()[0]
++        min_value, max_value = db.execute(
++            f"select min({column_quoted}), max({column_quoted}) from {table_quoted}"
++        ).fetchone()
+         most_common_results = None
+         least_common_results = None
+ 
+@@ -5582,6 +5593,8 @@ class Table(Queryable):
+             num_distinct,
+             most_common_results,
+             least_common_results,
++            truncate(min_value),
++            truncate(max_value),
+         )
+ 
+     def add_geometry_column(
+diff --git a/tests/test_analyze_tables.py b/tests/test_analyze_tables.py
+index d2deb9e..60f356f 100644
+--- a/tests/test_analyze_tables.py
++++ b/tests/test_analyze_tables.py
+@@ -64,6 +64,8 @@ def big_db_to_analyze_path(tmpdir):
+                 num_distinct=8,
+                 most_common=None,
+                 least_common=None,
++                min=1,
++                max=8,
+             ),
+         ),
+         (
+@@ -78,6 +80,8 @@ def big_db_to_analyze_path(tmpdir):
+                 num_distinct=4,
+                 most_common=[("Joan", 3), ("Kumar", 2)],
+                 least_common=[("Anne", 1), ("Terry...", 2)],
++                min="Anne",
++                max="Terry...",
+             ),
+         ),
+         (
+@@ -92,6 +96,8 @@ def big_db_to_analyze_path(tmpdir):
+                 num_distinct=2,
+                 most_common=[(5, 5), (4, 3)],
+                 least_common=None,
++                min=4,
++                max=5,
+             ),
+         ),
+         (
+@@ -106,6 +112,8 @@ def big_db_to_analyze_path(tmpdir):
+                 num_distinct=4,
+                 most_common=None,
+                 least_common=[("Anne", 1), ("Terry...", 2)],
++                min="Anne",
++                max="Terry...",
+             ),
+         ),
+         (
+@@ -120,6 +128,8 @@ def big_db_to_analyze_path(tmpdir):
+                 num_distinct=4,
+                 most_common=[("Joan", 3), ("Kumar", 2)],
+                 least_common=None,
++                min="Anne",
++                max="Terry...",
+             ),
+         ),
+     ],
+@@ -153,6 +163,8 @@ stuff.id: (1/3)
+   Blank rows: 0
+ 
+   Distinct values: 8
++  Minimum: 1
++  Maximum: 8
+ 
+ stuff.owner: (2/3)
+ 
+@@ -161,6 +173,8 @@ stuff.owner: (2/3)
+   Blank rows: 0
+ 
+   Distinct values: 4
++  Minimum: Anne
++  Maximum: Terryterryterry
+ 
+   Most common:
+     3: Joan
+@@ -175,6 +189,8 @@ stuff.size: (3/3)
+   Blank rows: 0
+ 
+   Distinct values: 2
++  Minimum: 4
++  Maximum: 5
+ 
+   Most common:
+     5: 5
+@@ -197,6 +213,8 @@ def test_analyze_table_save(db_to_analyze_path):
+             "num_distinct": 8,
+             "most_common": None,
+             "least_common": None,
++            "min": 1,
++            "max": 8,
+         },
+         {
+             "table": "stuff",
+@@ -207,6 +225,8 @@ def test_analyze_table_save(db_to_analyze_path):
+             "num_distinct": 4,
+             "most_common": '[["Joan", 3], ["Terryterryterry", 2], ["Kumar", 2], ["Anne", 1]]',
+             "least_common": None,
++            "min": "Anne",
++            "max": "Terryterryterry",
+         },
+         {
+             "table": "stuff",
+@@ -217,6 +237,8 @@ def test_analyze_table_save(db_to_analyze_path):
+             "num_distinct": 2,
+             "most_common": "[[5, 5], [4, 3]]",
+             "least_common": None,
++            "min": 4,
++            "max": 5,
+         },
+     ]
+ 
+@@ -258,6 +280,8 @@ def test_analyze_table_save_no_most_no_least_options(
+         "num_distinct": 4,
+         "most_common": None,
+         "least_common": None,
++        "min": "A",
++        "max": "D",
+     }
+     if not no_most:
+         expected["most_common"] = '[["A", 40], ["B", 30]]'
+@@ -411,7 +435,9 @@ def test_analyze_table_nulls_plus_one_value(tmpdir):
+         "  Null rows: 2\n"
+         "  Blank rows: 0\n"
+         "\n"
+-        "  Distinct values: 1\n\n"
++        "  Distinct values: 1\n"
++        "  Minimum: a\n"
++        "  Maximum: a\n\n"
+         "  Most common:\n"
+         "    2: a\n"
+         "    2: None\n\n"
+diff --git a/tests/test_cli_memory.py b/tests/test_cli_memory.py
+index 445f50b..4303f29 100644
+--- a/tests/test_cli_memory.py
++++ b/tests/test_cli_memory.py
+@@ -284,12 +284,16 @@ def test_memory_analyze():
+         "  Total rows: 2\n"
+         "  Null rows: 0\n"
+         "  Blank rows: 0\n\n"
+-        "  Distinct values: 2\n\n"
++        "  Distinct values: 2\n"
++        "  Minimum: 1\n"
++        "  Maximum: 2\n\n"
+         "stdin.name: (2/2)\n\n"
+         "  Total rows: 2\n"
+         "  Null rows: 0\n"
+         "  Blank rows: 0\n\n"
+-        "  Distinct values: 2\n\n"
++        "  Distinct values: 2\n"
++        "  Minimum: Bants\n"
++        "  Maximum: Cleo\n\n"
+     )
+ 
+ 

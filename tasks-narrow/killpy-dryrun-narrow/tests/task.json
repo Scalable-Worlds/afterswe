@@ -1,0 +1,7 @@
+{
+ "task": "killpy-dryrun-narrow",
+ "project": "killpy",
+ "command": "dryrun",
+ "request": "narrow",
+ "k": 1
+}

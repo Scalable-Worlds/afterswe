@@ -1,0 +1,1471 @@
+diff --git a/crates/prek/src/cli/run/output.rs b/crates/prek/src/cli/run/output.rs
+index 3cfdc275..7a065e68 100644
+--- a/crates/prek/src/cli/run/output.rs
++++ b/crates/prek/src/cli/run/output.rs
+@@ -335,6 +335,14 @@ impl RunReport {
+         }
+ 
+         if summary.failed {
++            let counts = summary.counts;
++            writeln!(
++                self.printer.stdout_important(),
++                "{} passed, {} failed, {} skipped",
++                counts.passed,
++                counts.failed,
++                counts.skipped
++            )?;
+             Ok(ExitStatus::Failure)
+         } else {
+             Ok(ExitStatus::Success)
+diff --git a/crates/prek/src/cli/run/run.rs b/crates/prek/src/cli/run/run.rs
+index 52bd05cb..d826ecc7 100644
+--- a/crates/prek/src/cli/run/run.rs
++++ b/crates/prek/src/cli/run/run.rs
+@@ -732,15 +732,39 @@ impl HookGroupResult {
+ pub(super) struct RunSummary {
+     pub(super) failed: bool,
+     pub(super) modified_files: bool,
++    pub(super) counts: HookCounts,
++}
++
++/// Per-hook totals for the final summary line. Dry runs are not counted because
++/// those hooks neither passed nor failed.
++#[derive(Default)]
++pub(super) struct HookCounts {
++    pub(super) passed: usize,
++    pub(super) failed: usize,
++    pub(super) skipped: usize,
+ }
+ 
+ impl RunSummary {
+     fn include(&mut self, result: &ProjectRunResult<'_>) {
+         self.failed |= result.failed();
+-        self.modified_files |= result
+-            .groups
+-            .iter()
+-            .any(|group| group.modification.is_some());
++        for group in &result.groups {
++            self.modified_files |= group.modification.is_some();
++            // When several hooks in a group modified files, we cannot tell which one
++            // did, and the report lists all of them under a single failure. Count
++            // each of them as failed so the totals agree with that report.
++            let group_failed = group.modification == Some(ModificationScope::HookGroup);
++            for hook in &group.results {
++                match hook.status {
++                    RunStatus::Failed => self.counts.failed += 1,
++                    RunStatus::Passed | RunStatus::Fixed if group_failed => {
++                        self.counts.failed += 1;
++                    }
++                    RunStatus::Passed | RunStatus::Fixed => self.counts.passed += 1,
++                    RunStatus::Skipped(_) => self.counts.skipped += 1,
++                    RunStatus::DryRun => {}
++                }
++            }
++        }
+     }
+ }
+ 
+diff --git a/crates/prek/tests/builtin_hooks.rs b/crates/prek/tests/builtin_hooks.rs
+index 1e228f87..610aa635 100644
+--- a/crates/prek/tests/builtin_hooks.rs
++++ b/crates/prek/tests/builtin_hooks.rs
+@@ -150,6 +150,7 @@ fn deny_filename_pattern_hook_matches_only_basename() {
+     - exit code: 1
+ 
+       docs/README.md: filename matches a denied pattern
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -192,6 +193,7 @@ fn deny_pattern_hook_reports_matching_lines() {
+ 
+       policy.typ:2:TODO: remove this
+       policy.typ:3:#import package: *
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -251,6 +253,7 @@ fn pattern_hooks_support_lookaround() {
+     - exit code: 1
+ 
+       private.txt: filename does not match any required pattern
++    0 passed, 4 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -361,6 +364,7 @@ fn deny_pattern_hook_reports_earliest_multiline_match() {
+       block.txt:2:BEGIN
+       middle
+       BEGIN
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -400,6 +404,7 @@ fn require_filename_pattern_hook_accepts_any_pattern_for_basename() {
+ 
+       tests/test_unit/parser.py: filename does not match any required pattern
+       tests/unit/parser_test.py: filename does not match any required pattern
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -434,6 +439,7 @@ fn replace_pattern_hook_check_and_fix() {
+ 
+       mixed.txt:1: matching text would be replaced
+       mixed.txt:3: matching text would be replaced
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -458,6 +464,7 @@ fn replace_pattern_hook_check_and_fix() {
+     - files were modified by this hook
+ 
+       Fixing mixed.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -515,6 +522,7 @@ fn replace_pattern_hook_check_reports_multiline_match() {
+     - exit code: 1
+ 
+       file.txt:4: matching text would be replaced
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -604,6 +612,7 @@ fn require_pattern_hook_reports_files_without_any_match() {
+     - exit code: 1
+ 
+       missing.txt: file does not match any required pattern
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -676,6 +685,7 @@ fn trailing_whitespace_check() -> Result<()> {
+ 
+       Would fix extra.txt
+       Would fix extra.md
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -732,6 +742,7 @@ fn end_of_file_fixer_hook() {
+       Fixing no_newline.txt
+       Fixing multiple_crlf.txt
+       Fixing only_newlines.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -799,6 +810,7 @@ fn end_of_file_fixer_check() -> Result<()> {
+       Would fix only_newlines.txt
+       Would fix extra.txt
+       Would fix missing.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -844,6 +856,7 @@ fn file_contents_sorter_hook() {
+     - files were modified by this hook
+ 
+       Sorting allowlist.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -897,6 +910,7 @@ fn builtin_hook_checks_filename_from_args_after_options() {
+ 
+       Sorting configured.txt
+       Sorting selected.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -957,6 +971,7 @@ fn file_contents_sorter_check() -> Result<()> {
+ 
+       Would sort unique-crlf.txt
+       Would sort unique-dirty.txt
++    0 passed, 2 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -1010,6 +1025,7 @@ fn requirements_txt_fixer_hook() {
+     - files were modified by this hook
+ 
+       Sorting requirements.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1057,6 +1073,7 @@ fn requirements_txt_fixer_hook() {
+ 
+       requirements.txt:2: requirement entry starts with whitespace
+     check json...............................................................Passed
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1105,6 +1122,7 @@ fn requirements_txt_fixer_check() -> Result<()> {
+ 
+       Would sort requirements.txt
+       requirements-invalid.txt:2: requirement entry starts with whitespace
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -1172,6 +1190,7 @@ fn forbid_new_submodules_hook_in_workspace_project() {
+         Did you unintentionally `git add .`?
+         To fix this, run `git rm <submodule>`.
+         Also check `.gitmodules` for any unintended changes.
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -1204,6 +1223,7 @@ fn check_yaml_hook() {
+ 
+       duplicate.yaml: Failed to yaml decode (duplicate mapping key `a` is not allowed here at line 2, column 1)
+       invalid.yaml: Failed to yaml decode (mapping values are not allowed in this context at line 1, column 5)
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -1261,6 +1281,7 @@ fn check_yaml_multiple_document() {
+     - exit code: 1
+ 
+       multiple.yaml: Failed to yaml decode (only single YAML document expected but multiple found at line 4, column 1)
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -1293,6 +1314,7 @@ fn check_yaml_disallow_unknown_tags() {
+     - exit code: 1
+ 
+       tagged.yaml: Failed to yaml decode (unsupported tag `!reference` at line 1, column 17)
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -1324,6 +1346,7 @@ fn check_vcs_permalinks_builtin() {
+ 
+       Non-permanent github link detected: links.md:1:https://github.com/owner/repo/blob/main/file.py#L10
+       Non-permanent github link detected: links.md:1:https://github.example.com/owner/repo/blob/master/src/lib.rs#L5
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1357,6 +1380,7 @@ fn check_json_hook() {
+       duplicate.json: Failed to json decode (duplicate key `a` at line 1 column 12)
+       empty.json: Failed to json decode (EOF while parsing a value at line 1 column 0)
+       invalid.json: Failed to json decode (trailing comma at line 1 column 9)
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -1407,6 +1431,7 @@ fn mixed_line_ending_hook() {
+     - files were modified by this hook
+ 
+       Fixing mixed.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1458,6 +1483,7 @@ fn mixed_line_ending_hook() {
+     - exit code: 1
+ 
+       mixed.txt: mixed line endings
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1489,6 +1515,7 @@ fn mixed_line_ending_hook() {
+       Fixing .pre-commit-config.yaml
+       Fixing only_lf.txt
+       Fixing mixed.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -1545,6 +1572,7 @@ fn normalize_indentation_hook() {
+     - files were modified by this hook
+ 
+       Fixing mixed.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1585,6 +1613,7 @@ fn normalize_indentation_hook() {
+ 
+       Fixing mixed.txt
+       Fixing spaces.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1616,6 +1645,7 @@ fn normalize_indentation_check_does_not_modify_files() {
+     - exit code: 1
+ 
+       tabs.txt: indentation needs normalization
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1681,6 +1711,7 @@ fn check_added_large_files_hook() {
+     - exit code: 1
+ 
+       large_file.txt (2 KB) exceeds 1 KB
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1712,6 +1743,7 @@ fn check_added_large_files_hook() {
+ 
+       large_file.txt (2 KB) exceeds 1 KB
+       unstaged_large_file.txt (2 KB) exceeds 1 KB
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -1774,6 +1806,7 @@ fn check_added_large_files_zero_limit() {
+     - exit code: 1
+ 
+       nonempty.bin (1 KB) exceeds 0 KB
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -1844,6 +1877,7 @@ fn check_added_large_files_workspace_mode_respects_project_relative_added_files(
+       - exit code: 1
+ 
+         large.bin (2 KB) exceeds 1 KB
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -2009,6 +2043,7 @@ fn builtin_hooks_workspace_mode() {
+         app/mixed.txt
+         app/invalid.yaml
+         app/trailing_ws.txt
++    2 passed, 6 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -2109,6 +2144,7 @@ fn fix_byte_order_marker_hook() {
+ 
+       bom_only.txt: removed byte-order marker
+       with_bom.txt: removed byte-order marker
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -2171,6 +2207,7 @@ fn fix_byte_order_marker_check() -> Result<()> {
+ 
+       with_bom.txt: would remove byte-order marker
+       bom_only.txt: would remove byte-order marker
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -2253,6 +2290,7 @@ fn pretty_format_json_hook() {
+       invalid.json: invalid JSON (trailing comma at line 1 column 9). Consider using the `check-json` hook.
+       Fixing file uppercase_unicode.json
+       empty.json: invalid JSON (EOF while parsing a value at line 1 column 0). Consider using the `check-json` hook.
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -2350,6 +2388,7 @@ fn pretty_format_json_with_options() {
+     - files were modified by this hook
+ 
+       Fixing file test.json
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -2402,6 +2441,7 @@ fn pretty_format_json_with_top_keys() {
+     - files were modified by this hook
+ 
+       Fixing file package.json
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -2454,6 +2494,7 @@ fn pretty_format_json_no_ensure_ascii() {
+     - files were modified by this hook
+ 
+       Fixing file unicode.json
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -2501,6 +2542,7 @@ fn pretty_format_json_custom_space_indent() {
+     - files were modified by this hook
+ 
+       Fixing file test.json
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -2563,6 +2605,7 @@ fn check_symlinks_hook_unix() -> Result<()> {
+     - exit code: 1
+ 
+       broken_link.txt: Broken symlink
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -2718,6 +2761,7 @@ fn destroyed_symlinks_hook() -> Result<()> {
+       	git reset HEAD -- test_symlink
+       And retry commit. As a long term solution you may try to explicitly tell git that your environment does not support symlinks:
+       	git config core.symlinks false
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -2740,6 +2784,7 @@ fn destroyed_symlinks_hook() -> Result<()> {
+       	git reset HEAD -- test_symlink
+       And retry commit. As a long term solution you may try to explicitly tell git that your environment does not support symlinks:
+       	git config core.symlinks false
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -2847,6 +2892,7 @@ fn detect_private_key_hook() {
+       Private key found: id_dsa
+       Private key found: key.ppk
+       Private key found: doc.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -2934,6 +2980,7 @@ fn check_merge_conflict_hook() {
+       conflict.txt:6: Merge conflict string ">>>>>>> " found
+       partial_separator_conflict.txt:2: Merge conflict string "<<<<<<< " found
+       partial_separator_conflict.txt:4: Merge conflict string "=======" found
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -3036,6 +3083,7 @@ fn check_merge_conflict_diff3_hook() {
+       diff3.txt:4: Merge conflict string "||||||| " found
+       diff3.txt:6: Merge conflict string "=======" found
+       diff3.txt:8: Merge conflict string ">>>>>>> " found
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -3131,6 +3179,7 @@ fn check_xml_hook() {
+       invalid_mismatched.xml: Failed to xml parse (3:30 Unexpected closing tag: different != element)
+       multiple_roots.xml: Failed to xml parse (3:1 Unexpected token: <)
+       invalid_unclosed.xml: Failed to xml parse (4:7 Unexpected closing tag: root != element)
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -3172,6 +3221,7 @@ fn check_xml_hook() {
+     - exit code: 1
+ 
+       empty.xml: Failed to xml parse (1:1 Unexpected end of stream: no root element found)
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -3254,6 +3304,7 @@ fn no_commit_to_branch_hook() {
+     - exit code: 1
+ 
+       You are not allowed to commit to branch 'master'
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -3292,6 +3343,7 @@ fn no_commit_to_branch_hook() {
+     - exit code: 1
+ 
+       You are not allowed to commit to branch 'main'
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -3338,6 +3390,7 @@ fn no_commit_to_branch_hook_with_custom_branches() {
+     - exit code: 1
+ 
+       You are not allowed to commit to branch 'develop'
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -3358,6 +3411,7 @@ fn no_commit_to_branch_hook_with_custom_branches() {
+     - exit code: 1
+ 
+       You are not allowed to commit to branch 'production'
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -3389,6 +3443,7 @@ fn no_commit_to_branch_hook_with_patterns() {
+     - exit code: 1
+ 
+       You are not allowed to commit to branch 'master'
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -3412,6 +3467,7 @@ fn no_commit_to_branch_hook_with_patterns() {
+     - exit code: 1
+ 
+       You are not allowed to commit to branch 'feature/new-feature'
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -3435,6 +3491,7 @@ fn no_commit_to_branch_hook_with_patterns() {
+     - exit code: 1
+ 
+       You are not allowed to commit to branch 'my-branch-wip'
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -3531,6 +3588,7 @@ fn check_executables_have_shebangs_hook() -> Result<()> {
+         If it isn't supposed to be executable, try: 'chmod -x script_without_shebang.sh'
+         If on Windows, you may also need to: 'git add --chmod=-x script_without_shebang.sh'
+         If it is supposed to be executable, double-check its shebang.
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -3596,6 +3654,7 @@ fn check_executables_have_shebangs_git_index() {
+         If it isn't supposed to be executable, try: 'chmod -x win_script_without_shebang.sh'
+         If on Windows, you may also need to: 'git add --chmod=-x win_script_without_shebang.sh'
+         If it is supposed to be executable, double-check its shebang.
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -3640,6 +3699,7 @@ fn check_executables_have_shebangs_various_cases() {
+         If it isn't supposed to be executable, try: 'chmod -x whitespace.sh'
+         If on Windows, you may also need to: 'git add --chmod=-x whitespace.sh'
+         If it is supposed to be executable, double-check its shebang.
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -3752,6 +3812,7 @@ fn check_shebang_scripts_are_executable() -> Result<()> {
+         If it is supposed to be executable, try: 'chmod +x script.sh'
+         If on Windows, you may also need to: 'git add --chmod=+x script.sh'
+         If it is not supposed to be executable, double-check its shebang is wanted.
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -3821,6 +3882,7 @@ fn check_case_conflict_hook() -> Result<()> {
+ 
+       Case-insensitivity conflict found: src/FOO.txt
+       Case-insensitivity conflict found: src/foo.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -3882,6 +3944,7 @@ fn check_case_conflict_directory() -> Result<()> {
+ 
+       Case-insensitivity conflict found: src/UTILS
+       Case-insensitivity conflict found: src/utils
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -3926,6 +3989,7 @@ fn check_case_conflict_among_new_files() -> Result<()> {
+       Case-insensitivity conflict found: NEWFILE.TXT
+       Case-insensitivity conflict found: NewFile.txt
+       Case-insensitivity conflict found: newfile.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -3966,6 +4030,7 @@ fn check_case_conflict_selected_and_unselected_paths() -> Result<()> {
+ 
+       Case-insensitivity conflict found: FOO.txt
+       Case-insensitivity conflict found: foo.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -3990,6 +4055,7 @@ fn check_case_conflict_selected_and_unselected_paths() -> Result<()> {
+ 
+       Case-insensitivity conflict found: FOO.txt
+       Case-insensitivity conflict found: foo.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -4045,6 +4111,7 @@ fn check_case_conflict_workspace_mode_includes_added_files() -> Result<()> {
+ 
+         Case-insensitivity conflict found: FOO.txt
+         Case-insensitivity conflict found: foo.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#
+@@ -4094,6 +4161,7 @@ fn check_json5() {
+     - exit code: 1
+ 
+       invalid_missing_comma.json5: Failed to json5 decode (expected comma at line 3 column 5)
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -4168,6 +4236,7 @@ fn check_jsonc() {
+     - exit code: 1
+ 
+       invalid_missing_comma.jsonc: Failed to jsonc decode (Expected comma on line 2 column 19)
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -4226,6 +4295,7 @@ fn check_jsonc_trailing_commas() {
+     - exit code: 1
+ 
+       trailing_comma.jsonc: Failed to jsonc decode (Trailing commas are not allowed on line 3 column 19)
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -4294,6 +4364,7 @@ fn check_illegal_windows_names() {
+     - exit code: 1
+ 
+       CON.txt: Illegal Windows filename
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -4343,6 +4414,7 @@ fn builtin_hooks_ignore_system_path_binaries() -> Result<()> {
+     - files were modified by this hook
+ 
+       Fixing test.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -4380,6 +4452,7 @@ fn check_signed_commit_hook_fails_on_unsigned_root_commit() {
+     - exit code: 1
+ 
+       [COMMIT_SHA]: signature verification failed
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -4410,6 +4483,7 @@ fn check_signed_commit_hook_fails_on_unsigned_head_with_parent() {
+     - exit code: 1
+ 
+       [COMMIT_SHA]: signature verification failed
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -4497,6 +4571,7 @@ fn check_signed_commit_hook_reports_verification_errors_per_commit() -> Result<(
+       [COMMIT_SHA]: signature verification failed
+         error: cannot run prek-missing-gpg: No such file or directory
+       [COMMIT_SHA]: signature verification failed
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -4536,6 +4611,7 @@ fn check_signed_commit_hook_handles_silent_verifier_failure() -> Result<()> {
+     - exit code: 1
+ 
+       [COMMIT_SHA]: signature verification failed
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -4667,6 +4743,7 @@ fn check_signed_commit_hook_checks_full_history_when_only_to_ref_is_set() {
+ 
+       [COMMIT_SHA]: signature verification failed
+       [COMMIT_SHA]: signature verification failed
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#
+@@ -4705,6 +4782,7 @@ fn check_commit_trailers_hook_checks_git_signoff() {
+     - exit code: 1
+ 
+       .git/COMMIT_EDITMSG: missing required trailer `Signed-off-by`
++    0 passed, 1 failed, 0 skipped
+     "#);
+     cmd_snapshot!(context, context.git().command().args(["commit", "-s", "-m", "Add feature"]), @r#"
+     success: true
+@@ -4759,6 +4837,7 @@ fn check_commit_trailers_hook_skips_merges_in_linked_worktree() {
+     - exit code: 1
+ 
+       ../.git/worktrees/worktree/COMMIT_EDITMSG: missing required trailer `Signed-off-by`
++    0 passed, 1 failed, 0 skipped
+     "#);
+ }
+ 
+@@ -4783,6 +4862,7 @@ fn check_commit_trailers_hook_ignores_subject_body_and_comment_matches() {
+             - exit code: 1
+ 
+               MSG: missing required trailer `Signed-off-by`
++            0 passed, 1 failed, 0 skipped
+ 
+             ----- stderr -----
+             "#);
+@@ -4913,6 +4993,7 @@ fn check_commit_trailers_hook_matches_values_and_denies_any_occurrence() {
+       MSG: trailer `Co-authored-by` needs a value matching `^Alice/b`
+       MSG: value `Claude <claude@example.com>` is not allowed for trailer `Co-authored-by`
+       MSG: trailer `AI-generated-by` is not allowed
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -4952,6 +5033,7 @@ fn check_commit_trailers_hook_does_not_hide_denied_values_in_malformed_blocks()
+     - exit code: 1
+ 
+       MSG: trailer block contains extra text; move it above the trailers
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -5036,6 +5118,7 @@ fn check_commit_trailers_hook_checks_push_ranges_even_without_file_changes() ->
+     - exit code: 1
+ 
+       abc1234: value `Claude <claude@example.com>` is not allowed for trailer `Co-authored-by`
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     error: failed to push some refs to '[HOME]/remote.git'
+@@ -5087,6 +5170,7 @@ fn check_commit_trailers_hook_checks_push_ranges_even_without_file_changes() ->
+     - exit code: 1
+ 
+       abc1234: missing required trailer `Signed-off-by`
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     error: failed to push some refs to '[HOME]/empty.git'
+diff --git a/crates/prek/tests/hook_impl.rs b/crates/prek/tests/hook_impl.rs
+index 4536c1f1..cb9a4a97 100644
+--- a/crates/prek/tests/hook_impl.rs
++++ b/crates/prek/tests/hook_impl.rs
+@@ -47,6 +47,7 @@ fn hook_impl() {
+       always fail
+ 
+       .pre-commit-config.yaml
++    0 passed, 1 failed, 0 skipped
+     ");
+ }
+ 
+@@ -382,6 +383,7 @@ fn hook_impl_pre_push_force_push_after_rebase() -> anyhow::Result<()> {
+     - exit code: 1
+ 
+       feature.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     error: failed to push some refs to '[HOME]/remote.git'
+@@ -561,6 +563,7 @@ fn run_worktree() {
+     - exit code: 1
+ 
+       always fail
++    0 passed, 1 failed, 0 skipped
+     ");
+ }
+ 
+@@ -611,6 +614,7 @@ fn git_dir_respected() {
+ 
+       GIT_DIR: [TEMP_DIR]/.git
+       GIT_WORK_TREE: .
++    0 passed, 1 failed, 0 skipped
+     ");
+ }
+ 
+@@ -641,6 +645,7 @@ fn git_dir_synthesized_git_work_tree_not_leaked_to_hook() {
+ 
+       GIT_DIR: [TEMP_DIR]/.git
+       GIT_WORK_TREE: None
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1072,6 +1077,7 @@ fn workspace_hook_impl_no_project_found() {
+       fail
+ 
+       .pre-commit-config.yaml
++    0 passed, 1 failed, 0 skipped
+     ");
+ }
+ 
+diff --git a/crates/prek/tests/languages/fail.rs b/crates/prek/tests/languages/fail.rs
+index 5017d6d5..d76bb884 100644
+--- a/crates/prek/tests/languages/fail.rs
++++ b/crates/prek/tests/languages/fail.rs
+@@ -31,6 +31,7 @@ fn fail() {
+       changelog filenames must end in .rst
+ 
+       changelog/changelog.md
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/languages/pygrep.rs b/crates/prek/tests/languages/pygrep.rs
+index c1400034..7d45276b 100644
+--- a/crates/prek/tests/languages/pygrep.rs
++++ b/crates/prek/tests/languages/pygrep.rs
+@@ -35,6 +35,7 @@ fn basic_case_sensitive() {
+     - exit code: 1
+ 
+       test.py:1:TODO: implement this
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -49,6 +50,7 @@ fn basic_case_sensitive() {
+     - exit code: 1
+ 
+       test.py:1:TODO: implement this
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -82,6 +84,7 @@ fn multiple_files_report_each_match() {
+ 
+       first.py:1:# TODO: first
+       second.py:1:# TODO: second
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "##);
+@@ -124,6 +127,7 @@ fn case_insensitive() {
+ 
+       test.py:1:TODO: implement this
+       test.py:3:# todo: fix later
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -168,6 +172,7 @@ fn multiline_mode() {
+       test.py:2:    """A function
+           with multiline docstring
+           """
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -203,6 +208,7 @@ fn negate_mode() {
+     - exit code: 1
+ 
+       good.py
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -246,6 +252,7 @@ fn negate_multiline_mode() {
+     - exit code: 1
+ 
+       no_pattern.py
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -314,6 +321,7 @@ fn python_regex_quirks() {
+     - exit code: 1
+ 
+       test.py:1:def function(arg1, arg2):
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -356,6 +364,7 @@ fn complex_regex_patterns() {
+ 
+       test.py:1:import sys
+       test.py:3:import json
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -399,6 +408,7 @@ fn case_insensitive_multiline() {
+       test.py:1:# TODO: fix this
+       def function():
+           # todo: implement
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/languages/python.rs b/crates/prek/tests/languages/python.rs
+index 891f1487..fbb52ac6 100644
+--- a/crates/prek/tests/languages/python.rs
++++ b/crates/prek/tests/languages/python.rs
+@@ -396,6 +396,7 @@ fn hook_stderr() {
+     - exit code: 1
+ 
+       How are you
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/meta_hooks.rs b/crates/prek/tests/meta_hooks.rs
+index d7ebec54..159590cd 100644
+--- a/crates/prek/tests/meta_hooks.rs
++++ b/crates/prek/tests/meta_hooks.rs
+@@ -58,6 +58,7 @@ fn meta_hooks() {
+       valid.json
+     match no files.......................................(no files to check)Skipped
+     useless exclude..........................................................Passed
++    2 passed, 2 failed, 1 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -121,6 +122,7 @@ fn check_hooks_apply_still_checks_other_hooks() {
+ 
+       check-json does not apply to this repository
+       check-illegal-windows-names does not apply to this repository
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -192,6 +194,7 @@ fn check_useless_excludes_remote() {
+     - exit code: 1
+ 
+       The exclude pattern `regex: ^useless/$` for `echo` does not match any files
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -258,6 +261,7 @@ fn meta_hooks_workspace() {
+         valid.json
+       match no files.....................................(no files to check)Skipped
+       useless exclude........................................................Passed
++    2 passed, 2 failed, 1 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -317,6 +321,7 @@ fn check_useless_excludes_workspace_paths_are_project_relative() {
+       - exit code: 1
+ 
+         The global exclude pattern `regex: ^global_excluded$` does not match any files
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/project_manifests.rs b/crates/prek/tests/project_manifests.rs
+index 034ad458..aaad3796 100644
+--- a/crates/prek/tests/project_manifests.rs
++++ b/crates/prek/tests/project_manifests.rs
+@@ -183,6 +183,7 @@ fn meta_hooks_on_manifest_projects() {
+     - exit code: 1
+ 
+       The global exclude pattern `regex: ^missing$` does not match any files
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/run/execution.rs b/crates/prek/tests/run/execution.rs
+index dd9323c2..548ec59a 100644
+--- a/crates/prek/tests/run/execution.rs
++++ b/crates/prek/tests/run/execution.rs
+@@ -50,6 +50,7 @@ fn run_basic() {
+     - files were modified by this hook
+ 
+       Sorting file.txt
++    1 passed, 3 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -99,6 +100,7 @@ fn fast_path_checks_filenames_from_entry_and_args() {
+ 
+       from-entry.json: Failed to json decode (expected value at line 1 column 1)
+       from-args.json: Failed to json decode (expected value at line 1 column 1)
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -239,6 +241,7 @@ fn remote_hook_implementation() {
+                 - exit code: 1
+ 
+                   input.json: Failed to json decode (expected value at line 1 column 1)
++                0 passed, 1 failed, 0 skipped
+ 
+                 ----- stderr -----
+                 ");
+@@ -254,6 +257,7 @@ fn remote_hook_implementation() {
+                 - exit code: 1
+ 
+                   pinned command
++                0 passed, 1 failed, 0 skipped
+ 
+                 ----- stderr -----
+                 ");
+@@ -312,6 +316,7 @@ fn pass_env_vars() {
+     - exit code: 1
+ 
+       1
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -341,6 +346,7 @@ fn local_python_hook() {
+     - exit code: 1
+ 
+       Hello, world!
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/run/files.rs b/crates/prek/tests/run/files.rs
+index 7021135b..bb55b931 100644
+--- a/crates/prek/tests/run/files.rs
++++ b/crates/prek/tests/run/files.rs
+@@ -97,6 +97,7 @@ fn files_and_exclude() {
+ 
+       ['file.txt']
+     check json...........................................(no files to check)Skipped
++    0 passed, 2 failed, 1 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -139,6 +140,7 @@ fn files_and_exclude() {
+     - exit code: 1
+ 
+       ['file.txt']
++    0 passed, 2 failed, 1 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -207,6 +209,7 @@ fn file_types() {
+ 
+       ['.pre-commit-config.yaml', 'file.txt', 'main.py']
+     trailing-whitespace..................................(no files to check)Skipped
++    0 passed, 3 failed, 1 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -261,6 +264,7 @@ fn file_types_are_captured_before_hooks_run() {
+       ['tool']
+     shell................................................(no files to check)Skipped
+     binary...............................................(no files to check)Skipped
++    1 passed, 1 failed, 2 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -295,6 +299,7 @@ fn subdirectory() {
+     - exit code: 1
+ 
+       foo/bar/baz/file.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -308,6 +313,7 @@ fn subdirectory() {
+     - exit code: 1
+ 
+       foo/bar/baz/file.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/run/git.rs b/crates/prek/tests/run/git.rs
+index 88c41d7d..172805af 100644
+--- a/crates/prek/tests/run/git.rs
++++ b/crates/prek/tests/run/git.rs
+@@ -195,6 +195,7 @@ fn conflicted_stash_preserves_changes_hidden_by_clean_filter() {
+     conflict.................................................................Failed
+     - hook id: conflict
+     - files were modified by this hook
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     Unstaged changes detected. Temporarily saving them to `[HOME]/patches/[TIME]-[PID].patch`
+@@ -244,6 +245,7 @@ fn intent_to_add_file_survives_conflicted_stash_restore() -> Result<()> {
+     rewrite-python...........................................................Failed
+     - hook id: rewrite-python
+     - files were modified by this hook
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     Unstaged changes detected. Temporarily saving them to `[HOME]/patches/[TIME]-[PID].patch`
+@@ -976,6 +978,7 @@ fn run_last_commit() {
+     - files were modified by this hook
+ 
+       Fixing file3.txt
++    0 passed, 2 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -1005,6 +1008,7 @@ fn run_last_commit() {
+     - files were modified by this hook
+ 
+       Fixing file3.txt
++    0 passed, 2 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/run/modifications.rs b/crates/prek/tests/run/modifications.rs
+index 899d8d8a..ca9510a5 100644
+--- a/crates/prek/tests/run/modifications.rs
++++ b/crates/prek/tests/run/modifications.rs
+@@ -99,6 +99,7 @@ fn modifying_hook_is_reported() {
+     modify...................................................................Failed
+     - hook id: modify
+     - files were modified by this hook
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -235,6 +236,7 @@ fn remote_report_writer_is_reported() {
+             Write report.............................................................Failed
+             - hook id: [HOOK_ID]
+             - files were modified by this hook
++            0 passed, 1 failed, 0 skipped
+ 
+             ----- stderr -----
+             ");
+@@ -436,6 +438,7 @@ fn show_diff_on_failure_missing_blob() -> Result<()> {
+     - files were modified by this hook
+ 
+       Fixing file.txt
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     fatal: unable to read [HASH]
+@@ -483,6 +486,7 @@ fn later_project_snapshots_diff_left_by_previous_project() {
+       - files were modified by this hook
+     ✓ <workspace>
+       root-noop..............................................................Passed
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -541,6 +545,7 @@ fn read_only_option_does_not_disable_diff_detection() {
+             modify...................................................................Failed
+             - hook id: modify
+             - files were modified by this hook
++            0 passed, 1 failed, 0 skipped
+ 
+             ----- stderr -----
+             warning: Ignored unexpected keys in `[CONFIG]`: `repos[0].hooks[0].read_only`
+diff --git a/crates/prek/tests/run/output.rs b/crates/prek/tests/run/output.rs
+index ece21b54..8e2dfcdd 100644
+--- a/crates/prek/tests/run/output.rs
++++ b/crates/prek/tests/run/output.rs
+@@ -56,6 +56,7 @@ fn non_tty_reports_completed_priority_groups() -> Result<()> {
+     - hook id: modify
+     - files were modified by this hook
+     Checks Previous Report...................................................Passed
++    1 passed, 1 failed, 0 skipped
+     ");
+     assert_eq!(context.read(".git/hook.log"), "logged output");
+     Ok(())
+@@ -149,6 +150,7 @@ fn hook_details_include_first_description_line() {
+     - duration: [TIME]
+ 
+       specific output
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -252,6 +254,7 @@ fn hide_status_config_precedence() {
+     - exit code: 1
+ 
+       failed output
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -267,6 +270,7 @@ fn hide_status_config_precedence() {
+     - duration: [TIME]
+ 
+       passed output
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -279,6 +283,7 @@ fn hide_status_config_precedence() {
+     - exit code: 1
+ 
+       failed output
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -296,6 +301,7 @@ fn hide_status_config_precedence() {
+     - exit code: 1
+ 
+       failed output
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -316,6 +322,7 @@ fn hide_status_config_precedence() {
+     - exit code: 1
+ 
+       failed output
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -369,6 +376,7 @@ fn hide_status_filters_hook_reports() {
+     - exit code: 1
+ 
+       failed output
++    0 passed, 1 failed, 2 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -383,6 +391,7 @@ fn hide_status_filters_hook_reports() {
+ 
+       passed output
+     Skipped Hook.........................................(no files to check)Skipped
++    1 passed, 1 failed, 1 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -411,6 +420,7 @@ fn hide_status_uses_final_display_status() {
+     Modifies File............................................................Failed
+     - hook id: modify
+     - files were modified by this hook
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -472,6 +482,7 @@ fn log_file() -> Result<()> {
+     trailing-whitespace......................................................Failed
+     - hook id: trailing-whitespace
+     - exit code: 1
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -628,6 +639,7 @@ fn show_diff_on_failure() {
+     @@ -1 +1,2 @@
+      [LONG LINE]
+     +Added line
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -651,6 +663,7 @@ fn show_diff_on_failure() {
+     @@ -1 +1,2 @@
+      Original line
+     +Added line
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -677,6 +690,7 @@ fn show_diff_on_failure() {
+     @@ -1 +1,2 @@
+      Original line
+     +Added line
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -714,6 +728,7 @@ fn show_diff_on_failure() {
+      Original line
+      Added line
+     +Added line
++    0 passed, 2 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -750,6 +765,7 @@ fn show_diff_on_failure_reverted_changes() {
+     - hook id: restore
+     - files were modified by this hook
+     Hooks made changes, but the final diff is empty; later hooks may have reverted them.
++    0 passed, 2 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -785,6 +801,7 @@ fn run_quiet() {
+       fail
+ 
+       .pre-commit-config.yaml
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -830,6 +847,7 @@ fn run_quiet_env() {
+       fail
+ 
+       .pre-commit-config.yaml
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -871,6 +889,7 @@ fn run_log_file() {
+       fail
+ 
+       .pre-commit-config.yaml
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -891,6 +910,7 @@ fn run_log_file() {
+       fail
+ 
+       .pre-commit-config.yaml
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/run/repositories.rs b/crates/prek/tests/run/repositories.rs
+index c57cd2c5..bf9c059d 100644
+--- a/crates/prek/tests/run/repositories.rs
++++ b/crates/prek/tests/run/repositories.rs
+@@ -57,6 +57,7 @@ fn same_repo() {
+       Fixing main.py
+     trim trailing whitespace.................................................Passed
+     trim trailing whitespace.................................................Passed
++    2 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/run/scheduling.rs b/crates/prek/tests/run/scheduling.rs
+index 95c2d82a..a06cd36b 100644
+--- a/crates/prek/tests/run/scheduling.rs
++++ b/crates/prek/tests/run/scheduling.rs
+@@ -221,6 +221,7 @@ fn read_only_hooks_do_not_merge_across_a_fixer() {
+ 
+       Fixing file.json
+     After fixer..............................................................Passed
++    2 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -280,6 +281,7 @@ fn explicit_priority_separates_read_only_hooks() -> anyhow::Result<()> {
+                 |         ^
+               key with no value, expected `=`
+               )
++            1 passed, 1 failed, 0 skipped
+             ");
+         }
+     }
+@@ -394,6 +396,7 @@ fn priority_fail_fast_stops_later_groups() {
+     - hook id: fail-fast
+     - exit code: 1
+     Same Priority Sibling....................................................Passed
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -440,6 +443,7 @@ fn explicitly_skipped_hook_does_not_affect_priority_group_outcome() {
+     - hook id: modify
+     - files were modified by this hook
+     Later Hook...............................................................Passed
++    1 passed, 1 failed, 1 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -451,6 +455,7 @@ fn explicitly_skipped_hook_does_not_affect_priority_group_outcome() {
+     ----- stdout -----
+     Skipped Check...........................................................Skipped
+     Later Hook...............................................................Passed
++    1 passed, 1 failed, 1 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -523,6 +528,7 @@ fn priority_group_modified_files_is_group_failure_and_output_is_indented() {
+     - duration: [TIME]
+ 
+       later ran
++    1 passed, 3 failed, 1 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -534,6 +540,7 @@ fn priority_group_modified_files_is_group_failure_and_output_is_indented() {
+     ----- stdout -----
+     Files were modified by following hooks...................................Failed
+     Skipped Check...........................................................Skipped
++    1 passed, 3 failed, 1 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -597,6 +604,7 @@ fn fail_fast_stops_after_read_only_group() {
+     - exit code: 1
+ 
+       Same group still runs
++    0 passed, 3 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -635,6 +643,7 @@ fn fail_fast_cli_flag() {
+       You are not allowed to commit to branch 'master'
+     passing-hook.............................................................Passed
+     later-group..............................................................Passed
++    2 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -650,6 +659,7 @@ fn fail_fast_cli_flag() {
+ 
+       You are not allowed to commit to branch 'master'
+     passing-hook.............................................................Passed
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -688,6 +698,7 @@ fn no_fail_fast_cli_flag() {
+ 
+       You are not allowed to commit to branch 'master'
+     passing-hook.............................................................Passed
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -704,6 +715,7 @@ fn no_fail_fast_cli_flag() {
+       You are not allowed to commit to branch 'master'
+     passing-hook.............................................................Passed
+     later-group..............................................................Passed
++    2 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+@@ -765,6 +777,7 @@ fn builtin_file_cache_respects_workspace_changes() {
+       └ Mixed contents.......................................................Passed
+     After JSON...............................................................Passed
+     After contents...........................................................Passed
++    4 passed, 3 failed, 0 skipped
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/run/selection.rs b/crates/prek/tests/run/selection.rs
+index 3be950e5..8f9e80aa 100644
+--- a/crates/prek/tests/run/selection.rs
++++ b/crates/prek/tests/run/selection.rs
+@@ -595,6 +595,7 @@ fn skips() {
+     check json...............................................................Failed
+     - hook id: check-json
+     - exit code: 1
++    0 passed, 2 failed, 1 skipped
+ 
+     ----- stderr -----
+     "#);
+@@ -608,6 +609,7 @@ fn skips() {
+     check json...............................................................Failed
+     - hook id: check-json
+     - exit code: 1
++    0 passed, 1 failed, 2 skipped
+ 
+     ----- stderr -----
+     "#);
+diff --git a/crates/prek/tests/try_repo.rs b/crates/prek/tests/try_repo.rs
+index 8e8ec931..b0de2c07 100644
+--- a/crates/prek/tests/try_repo.rs
++++ b/crates/prek/tests/try_repo.rs
+@@ -101,6 +101,7 @@ fn try_repo_failing_hook() {
+     Always Fail..............................................................Failed
+     - hook id: failing-hook
+     - exit code: 1
++    0 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);
+diff --git a/crates/prek/tests/workspace.rs b/crates/prek/tests/workspace.rs
+index cc989128..2e022366 100644
+--- a/crates/prek/tests/workspace.rs
++++ b/crates/prek/tests/workspace.rs
+@@ -303,6 +303,7 @@ fn fail_fast_stops_after_current_project_level() {
+       - exit code: 1
+     ✓ b
+       Passing Hook...........................................................Passed
++    1 passed, 1 failed, 0 skipped
+ 
+     ----- stderr -----
+     "#);

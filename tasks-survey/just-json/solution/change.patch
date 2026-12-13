@@ -1,0 +1,25 @@
+diff --git a/src/fragment.rs b/src/fragment.rs
+index fb09738..17346d5 100644
+--- a/src/fragment.rs
++++ b/src/fragment.rs
+@@ -18,6 +18,7 @@ impl Serialize for Fragment<'_> {
+       Self::Text { token } => serializer.serialize_str(token.lexeme()),
+       Self::Interpolation { expression } => {
+         let mut seq = serializer.serialize_seq(None)?;
++        seq.serialize_element("interpolation")?;
+         seq.serialize_element(expression)?;
+         seq.end()
+       }
+diff --git a/tests/json.rs b/tests/json.rs
+index 4a92f9b..e53cefc 100644
+--- a/tests/json.rs
++++ b/tests/json.rs
+@@ -276,7 +276,7 @@ fn body() {
+         Recipe {
+           name: "foo",
+           namepath: "foo",
+-          body: [json!(["bar"]), json!(["abc", ["xyz"], "def"])].into(),
++          body: [json!(["bar"]), json!(["abc", ["interpolation", "xyz"], "def"])].into(),
+           ..default()
+         },
+       )]

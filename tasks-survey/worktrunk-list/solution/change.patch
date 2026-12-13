@@ -1,0 +1,287 @@
+diff --git a/docs/content/list.md b/docs/content/list.md
+index e89abb534..5e862d9d8 100644
+--- a/docs/content/list.md
++++ b/docs/content/list.md
+@@ -450,6 +450,9 @@ Usage: <b><span class=c>wt list</span></b> <span class=c>[OPTIONS]</span>
+   <b><span class=c>statusline</span></b>  Single-line status for the current worktree
+ 
+ <b><span class=g>Options:</span></b>
++      <b><span class=c>--filter</span></b><span class=c> &lt;FILTER&gt;</span>
++          Filter by branch name or worktree path (case-insensitive substring)
++
+       <b><span class=c>--format</span></b><span class=c> &lt;FORMAT&gt;</span>
+           Output format
+ 
+diff --git a/plugins/worktrunk/skills/worktrunk/reference/list.md b/plugins/worktrunk/skills/worktrunk/reference/list.md
+index a9fb36ce1..ecdf91718 100644
+--- a/plugins/worktrunk/skills/worktrunk/reference/list.md
++++ b/plugins/worktrunk/skills/worktrunk/reference/list.md
+@@ -467,6 +467,9 @@ Commands:
+   statusline  Single-line status for the current worktree
+ 
+ Options:
++      --filter <FILTER>
++          Filter by branch name or worktree path (case-insensitive substring)
++
+       --format <FORMAT>
+           Output format
+ 
+diff --git a/skills/worktrunk/reference/list.md b/skills/worktrunk/reference/list.md
+index a9fb36ce1..ecdf91718 100644
+--- a/skills/worktrunk/reference/list.md
++++ b/skills/worktrunk/reference/list.md
+@@ -467,6 +467,9 @@ Commands:
+   statusline  Single-line status for the current worktree
+ 
+ Options:
++      --filter <FILTER>
++          Filter by branch name or worktree path (case-insensitive substring)
++
+       --format <FORMAT>
+           Output format
+ 
+diff --git a/src/cli/mod.rs b/src/cli/mod.rs
+index 29c174ee6..b2707cc57 100644
+--- a/src/cli/mod.rs
++++ b/src/cli/mod.rs
+@@ -441,6 +441,10 @@ pub(crate) struct SwitchArgs {
+ 
+ #[derive(Args)]
+ pub(crate) struct ListArgs {
++    /// Filter by branch name or worktree path (case-insensitive substring)
++    #[arg(long)]
++    pub(crate) filter: Option<String>,
++
+     #[command(subcommand)]
+     pub(crate) subcommand: Option<ListSubcommand>,
+ 
+diff --git a/src/commands/list/collect/mod.rs b/src/commands/list/collect/mod.rs
+index 353aff5f6..05db978b9 100644
+--- a/src/commands/list/collect/mod.rs
++++ b/src/commands/list/collect/mod.rs
+@@ -613,6 +613,7 @@ pub enum ShowConfig {
+         cli_branches: bool,
+         cli_remotes: bool,
+         cli_full: bool,
++        cli_filter: Option<String>,
+     },
+ }
+ 
+@@ -899,6 +900,13 @@ pub fn collect(
+     let default_branch = default_branch_cell.into_inner().flatten();
+     let url_template = url_template_cell.into_inner().flatten();
+ 
++    let filter = match &show_config {
++        ShowConfig::DeferredToParallel { cli_filter, .. } => {
++            cli_filter.as_ref().map(|s| s.to_lowercase())
++        }
++        ShowConfig::Resolved { .. } => None,
++    };
++
+     // Resolve show flags: merge CLI overrides with config (warmed in parallel phase)
+     let (
+         show_branches,
+@@ -933,6 +941,7 @@ pub fn collect(
+             cli_branches,
+             cli_remotes,
+             cli_full,
++            ..
+         } => {
+             let config = repo.config();
+             let show_branches = cli_branches || config.list.branches();
+@@ -1100,7 +1109,7 @@ pub fn collect(
+     });
+ 
+     // Sort worktrees: current first, main second, then by timestamp descending
+-    let sorted_worktrees = sort_worktrees_with_cache(
++    let mut sorted_worktrees = sort_worktrees_with_cache(
+         worktrees,
+         &main_worktree,
+         current_worktree_path.as_ref(),
+@@ -1108,16 +1117,27 @@ pub fn collect(
+     );
+ 
+     // Sort branches by timestamp (most recent first)
+-    let branches_without_worktrees = sort_by_timestamp_desc_with_cache(
++    let mut branches_without_worktrees = sort_by_timestamp_desc_with_cache(
+         branches_without_worktrees,
+         &commit_details_map,
+         |(_, sha)| sha.as_str(),
+     );
+-    let remote_branches =
++    let mut remote_branches =
+         sort_by_timestamp_desc_with_cache(remote_branches, &commit_details_map, |(_, sha)| {
+             sha.as_str()
+         });
+ 
++    if let Some(filter) = filter {
++        sorted_worktrees.retain(|wt| {
++            wt.branch
++                .as_ref()
++                .is_some_and(|branch| branch.to_lowercase().contains(&filter))
++                || wt.path.to_string_lossy().to_lowercase().contains(&filter)
++        });
++        branches_without_worktrees.retain(|(name, _)| name.to_lowercase().contains(&filter));
++        remote_branches.retain(|(name, _)| name.to_lowercase().contains(&filter));
++    }
++
+     // Pre-canonicalize main_worktree.path for is_main comparison
+     // (paths from git worktree list may differ based on symlinks or working directory)
+     let main_worktree_canonical = canonicalize(&main_worktree.path).ok();
+diff --git a/src/commands/list/mod.rs b/src/commands/list/mod.rs
+index d8592c2cf..44fad6c0f 100644
+--- a/src/commands/list/mod.rs
++++ b/src/commands/list/mod.rs
+@@ -148,6 +148,7 @@ pub fn handle_list(
+     cli_branches: bool,
+     cli_remotes: bool,
+     cli_full: bool,
++    cli_filter: Option<String>,
+     progressive_flag: Option<bool>,
+ ) -> anyhow::Result<()> {
+     let render_target = RenderTarget::detect(format, progressive_flag);
+@@ -163,6 +164,7 @@ pub fn handle_list(
+             cli_branches,
+             cli_remotes,
+             cli_full,
++            cli_filter,
+         },
+         render_target,
+     )?;
+diff --git a/src/main.rs b/src/main.rs
+index 848afb523..6fedf270d 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -702,6 +702,7 @@ fn handle_list_command(args: ListArgs) -> anyhow::Result<()> {
+                 args.branches,
+                 args.remotes,
+                 args.full,
++                args.filter,
+                 flag_pair(args.progressive, args.no_progressive),
+             )
+         }
+diff --git a/tests/integration_tests/list.rs b/tests/integration_tests/list.rs
+index b12bfbf39..93314644d 100644
+--- a/tests/integration_tests/list.rs
++++ b/tests/integration_tests/list.rs
+@@ -241,6 +241,41 @@ fn test_list_duplicate_branch(mut repo: TestRepo) {
+     assert_cmd_snapshot!(list_snapshots::command(&repo, repo.root_path()));
+ }
+ 
++#[rstest]
++fn test_list_filter(mut repo: TestRepo) {
++    repo.add_worktree("feature-auth");
++    repo.add_worktree("feature-other");
++    repo.write_test_config("[list]\njson-schema = 1\n");
++
++    for query in ["AUTH", "feature-auth"] {
++        let output = repo
++            .wt_command()
++            .args(["list", "--format=json", "--filter", query])
++            .output()
++            .unwrap();
++        assert!(
++            output.status.success(),
++            "{}",
++            String::from_utf8_lossy(&output.stderr)
++        );
++        let items: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
++        assert_eq!(items.len(), 1);
++        assert_eq!(items[0]["branch"], "feature-auth");
++    }
++    let output = repo
++        .wt_command()
++        .args(["list", "--format=json", "--filter", "no-such-worktree"])
++        .output()
++        .unwrap();
++    assert!(
++        output.status.success(),
++        "{}",
++        String::from_utf8_lossy(&output.stderr)
++    );
++    let items: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap();
++    assert!(items.is_empty());
++}
++
+ /// Both JSON schemas report the duplicate: schema 1 through the single
+ /// `worktree.state` value, schema 2 through its own orthogonal flag.
+ #[rstest]
+diff --git a/tests/snapshots/integration__integration_tests__help__help_list_long.snap b/tests/snapshots/integration__integration_tests__help__help_list_long.snap
+index c136ef943..7d1891764 100644
+--- a/tests/snapshots/integration__integration_tests__help__help_list_long.snap
++++ b/tests/snapshots/integration__integration_tests__help__help_list_long.snap
+@@ -35,6 +35,7 @@ info:
+     WORKTRUNK_TEST_PARENT_SHELL: ""
+     WORKTRUNK_TEST_POWERSHELL_ENV: "0"
+     WORKTRUNK_TEST_POWERSHELL_INSTALLED: "0"
++    WORKTRUNK_TEST_PROBE_TIMEOUT_MS: "60000"
+     WORKTRUNK_TEST_SKIP_URL_HEALTH_CHECK: "1"
+     WORKTRUNK_TEST_ZSH_INSTALLED: "0"
+ ---
+@@ -50,6 +51,9 @@ Usage: [1m[36mwt list[0m [36m[OPTIONS][0m
+   [1m[36mstatusline[0m  Single-line status for the current worktree
+ 
+ [1m[32mOptions:[0m
++      [1m[36m--filter[0m[36m [0m[36m<FILTER>[0m
++          Filter by branch name or worktree path (case-insensitive substring)
++
+       [1m[36m--format[0m[36m [0m[36m<FORMAT>[0m
+           Output format
+           
+diff --git a/tests/snapshots/integration__integration_tests__help__help_list_narrow_80.snap b/tests/snapshots/integration__integration_tests__help__help_list_narrow_80.snap
+index 7499e2ad4..ece12e422 100644
+--- a/tests/snapshots/integration__integration_tests__help__help_list_narrow_80.snap
++++ b/tests/snapshots/integration__integration_tests__help__help_list_narrow_80.snap
+@@ -35,6 +35,7 @@ info:
+     WORKTRUNK_TEST_PARENT_SHELL: ""
+     WORKTRUNK_TEST_POWERSHELL_ENV: "0"
+     WORKTRUNK_TEST_POWERSHELL_INSTALLED: "0"
++    WORKTRUNK_TEST_PROBE_TIMEOUT_MS: "60000"
+     WORKTRUNK_TEST_SKIP_URL_HEALTH_CHECK: "1"
+     WORKTRUNK_TEST_ZSH_INSTALLED: "0"
+ ---
+@@ -50,6 +51,9 @@ Usage: [1m[36mwt list[0m [36m[OPTIONS][0m
+   [1m[36mstatusline[0m  Single-line status for the current worktree
+ 
+ [1m[32mOptions:[0m
++      [1m[36m--filter[0m[36m [0m[36m<FILTER>[0m
++          Filter by branch name or worktree path (case-insensitive substring)
++
+       [1m[36m--format[0m[36m [0m[36m<FORMAT>[0m
+           Output format
+           
+diff --git a/tests/snapshots/integration__integration_tests__help__help_list_short.snap b/tests/snapshots/integration__integration_tests__help__help_list_short.snap
+index 7d7d6f61c..821315430 100644
+--- a/tests/snapshots/integration__integration_tests__help__help_list_short.snap
++++ b/tests/snapshots/integration__integration_tests__help__help_list_short.snap
+@@ -8,6 +8,14 @@ info:
+   env:
+     CLICOLOR_FORCE: "1"
+     COLUMNS: "500"
++    GIT_ALLOW_PROTOCOL: file
++    GIT_CONFIG_COUNT: "2"
++    GIT_CONFIG_GLOBAL: /nonexistent/wt/gitconfig
++    GIT_CONFIG_KEY_0: user.useConfigOnly
++    GIT_CONFIG_KEY_1: rerere.enabled
++    GIT_CONFIG_SYSTEM: /nonexistent/wt/gitconfig
++    GIT_CONFIG_VALUE_0: "true"
++    GIT_CONFIG_VALUE_1: "false"
+     LANG: C
+     LC_ALL: C
+     LLVM_PROFILE_FILE: "[LLVM_PROFILE_FILE]"
+@@ -27,6 +35,7 @@ info:
+     WORKTRUNK_TEST_PARENT_SHELL: ""
+     WORKTRUNK_TEST_POWERSHELL_ENV: "0"
+     WORKTRUNK_TEST_POWERSHELL_INSTALLED: "0"
++    WORKTRUNK_TEST_PROBE_TIMEOUT_MS: "60000"
+     WORKTRUNK_TEST_SKIP_URL_HEALTH_CHECK: "1"
+     WORKTRUNK_TEST_ZSH_INSTALLED: "0"
+ ---
+@@ -42,6 +51,7 @@ Usage: [1m[36mwt list[0m [36m[OPTIONS][0m
+   [1m[36mstatusline[0m  Single-line status for the current worktree
+ 
+ [1m[32mOptions:[0m
++      [1m[36m--filter[0m[36m [0m[36m<FILTER>[0m  Filter by branch name or worktree path (case-insensitive substring)
+       [1m[36m--format[0m[36m [0m[36m<FORMAT>[0m  Output format [default: table] [possible values: table, json]
+       [1m[36m--branches[0m         Include branches without worktrees
+       [1m[36m--remotes[0m          Include remote branches

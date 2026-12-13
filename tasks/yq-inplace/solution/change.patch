@@ -1,0 +1,231 @@
+diff --git a/acceptance_tests/inplace_safety.sh b/acceptance_tests/inplace_safety.sh
+new file mode 100755
+index 0000000..ef2e3c2
+--- /dev/null
++++ b/acceptance_tests/inplace_safety.sh
+@@ -0,0 +1,44 @@
++#!/bin/bash
++
++setUp() {
++  rm test-safety*.yml 2>/dev/null || true
++  cat >test-safety.yml <<EOL
++a: 0
++b:
++  c: old
++EOL
++  cp test-safety.yml test-safety.orig
++}
++
++tearDown() {
++  rm -f test-safety*.yml test-safety.orig 2>/dev/null || true
++}
++
++testInPlaceDryRunLeavesFileUnchanged() {
++  X=$(./yq -i --dry-run '.a = 10' test-safety.yml)
++  assertContains "$X" "+a: 10"
++  assertEquals "file should be unchanged" "" "$(diff test-safety.orig test-safety.yml)"
++  assertFalse "no backup should be written" "[ -e test-safety.yml.bak ]"
++}
++
++testInPlaceBackupKeepsOriginal() {
++  ./yq -i --backup '.a = 10' test-safety.yml
++  assertEquals "10" "$(./yq '.a' test-safety.yml)"
++  assertEquals "backup should match original" "" "$(diff test-safety.orig test-safety.yml.bak)"
++  rm test-safety.yml.bak
++}
++
++testInPlaceFailedExpressionLeavesFileAndNoBackup() {
++  ./yq -i --backup '.a = (' test-safety.yml 2>/dev/null
++  assertNotEquals 0 $?
++  assertEquals "file should be unchanged" "" "$(diff test-safety.orig test-safety.yml)"
++  assertFalse "no backup should be written" "[ -e test-safety.yml.bak ]"
++}
++
++testBackupWithoutInPlaceIsRejected() {
++  X=$(./yq --backup '.a = 10' test-safety.yml 2>&1)
++  assertEquals 1 $?
++  assertContains "$X" "can only be used with --inplace"
++}
++
++. ./scripts/shunit2
+diff --git a/cmd/constant.go b/cmd/constant.go
+index bf15c4f..c64bffb 100644
+--- a/cmd/constant.go
++++ b/cmd/constant.go
+@@ -7,6 +7,8 @@ var printNodeInfo = false
+ var unwrapScalar = false
+ 
+ var writeInplace = false
++var writeInplaceBackup = false
++var writeInplaceDryRun = false
+ var outputToJSON = false
+ 
+ var outputFormat = ""
+diff --git a/cmd/evaluate_all_command.go b/cmd/evaluate_all_command.go
+index ea82abe..a343a86 100644
+--- a/cmd/evaluate_all_command.go
++++ b/cmd/evaluate_all_command.go
+@@ -62,7 +62,11 @@ func evaluateAll(cmd *cobra.Command, args []string) (cmdError error) {
+ 	if writeInplace {
+ 		// only use colors if its forced
+ 		colorsEnabled = forceColor
+-		writeInPlaceHandler := yqlib.NewWriteInPlaceHandler(args[0])
++		writeInPlaceHandler := yqlib.NewWriteInPlaceHandlerWithOptions(args[0], yqlib.WriteInPlaceOptions{
++			Backup:  writeInplaceBackup,
++			DryRun:  writeInplaceDryRun,
++			DiffOut: cmd.OutOrStdout(),
++		})
+ 		out, err = writeInPlaceHandler.CreateTempFile()
+ 		if err != nil {
+ 			return err
+diff --git a/cmd/evaluate_sequence_command.go b/cmd/evaluate_sequence_command.go
+index 8bba767..4fd877b 100644
+--- a/cmd/evaluate_sequence_command.go
++++ b/cmd/evaluate_sequence_command.go
+@@ -76,7 +76,11 @@ func evaluateSequence(cmd *cobra.Command, args []string) (cmdError error) {
+ 	if writeInplace {
+ 		// only use colors if its forced
+ 		colorsEnabled = forceColor
+-		writeInPlaceHandler := yqlib.NewWriteInPlaceHandler(args[0])
++		writeInPlaceHandler := yqlib.NewWriteInPlaceHandlerWithOptions(args[0], yqlib.WriteInPlaceOptions{
++			Backup:  writeInplaceBackup,
++			DryRun:  writeInplaceDryRun,
++			DiffOut: cmd.OutOrStdout(),
++		})
+ 		out, err = writeInPlaceHandler.CreateTempFile()
+ 		if err != nil {
+ 			return err
+diff --git a/cmd/root.go b/cmd/root.go
+index 268ff16..5ad07c5 100644
+--- a/cmd/root.go
++++ b/cmd/root.go
+@@ -179,6 +179,8 @@ yq -P -oy sample.json
+ 	}
+ 	rootCmd.Flags().BoolVarP(&version, "version", "V", false, "Print version information and quit")
+ 	rootCmd.PersistentFlags().BoolVarP(&writeInplace, "inplace", "i", false, "update the file in place of first file given.")
++	rootCmd.PersistentFlags().BoolVar(&writeInplaceBackup, "backup", false, "with --inplace, first copy the original file to <file>.bak")
++	rootCmd.PersistentFlags().BoolVar(&writeInplaceDryRun, "dry-run", false, "with --inplace, print a diff of the changes and leave the file untouched")
+ 	rootCmd.PersistentFlags().VarP(unwrapScalarFlag, "unwrapScalar", "r", "unwrap scalar, print the value with no quotes, colors or comments. Defaults to true for yaml")
+ 	rootCmd.PersistentFlags().Lookup("unwrapScalar").NoOptDefVal = "true"
+ 	rootCmd.PersistentFlags().BoolVarP(&nulSepOutput, "nul-output", "0", false, "Use NUL char to separate values. If unwrap scalar is also set, fail if unwrapped scalar contains NUL char.")
+diff --git a/cmd/utils.go b/cmd/utils.go
+index 0b37b3e..ca9233f 100644
+--- a/cmd/utils.go
++++ b/cmd/utils.go
+@@ -79,6 +79,10 @@ func validateCommandFlags(args []string) error {
+ 		return fmt.Errorf("front matter flag only applicable when giving an expression and at least one file")
+ 	}
+ 
++	if (writeInplaceBackup || writeInplaceDryRun) && !writeInplace {
++		return fmt.Errorf("--backup and --dry-run can only be used with --inplace")
++	}
++
+ 	if writeInplace && splitFileExp != "" {
+ 		return fmt.Errorf("write in place cannot be used with split file")
+ 	}
+diff --git a/pkg/yqlib/write_in_place_handler.go b/pkg/yqlib/write_in_place_handler.go
+index 83d4213..f1cc18f 100644
+--- a/pkg/yqlib/write_in_place_handler.go
++++ b/pkg/yqlib/write_in_place_handler.go
+@@ -1,22 +1,42 @@
+ package yqlib
+ 
+ import (
++	"fmt"
++	"io"
+ 	"os"
++
++	"github.com/pkg/diff"
+ )
+ 
++// BackupSuffix is appended to the input filename to create the backup written by --backup.
++const BackupSuffix = ".bak"
++
+ type writeInPlaceHandler interface {
+ 	CreateTempFile() (*os.File, error)
+ 	FinishWriteInPlace(evaluatedSuccessfully bool) error
+ }
+ 
++type WriteInPlaceOptions struct {
++	// Backup copies the original file to <inputFile>.bak before it is replaced.
++	Backup bool
++	// DryRun does not touch the input file; instead a unified diff of the
++	// change is written to DiffOut.
++	DryRun  bool
++	DiffOut io.Writer
++}
++
+ type writeInPlaceHandlerImpl struct {
+ 	inputFilename string
+ 	tempFile      *os.File
++	options       WriteInPlaceOptions
+ }
+ 
+ func NewWriteInPlaceHandler(inputFile string) writeInPlaceHandler {
++	return NewWriteInPlaceHandlerWithOptions(inputFile, WriteInPlaceOptions{})
++}
+ 
+-	return &writeInPlaceHandlerImpl{inputFile, nil}
++func NewWriteInPlaceHandlerWithOptions(inputFile string, options WriteInPlaceOptions) writeInPlaceHandler {
++	return &writeInPlaceHandlerImpl{inputFile, nil, options}
+ }
+ 
+ func (w *writeInPlaceHandlerImpl) CreateTempFile() (*os.File, error) {
+@@ -46,11 +66,52 @@ func (w *writeInPlaceHandlerImpl) CreateTempFile() (*os.File, error) {
+ func (w *writeInPlaceHandlerImpl) FinishWriteInPlace(evaluatedSuccessfully bool) error {
+ 	log.Debug("Going to write in place, evaluatedSuccessfully=%v, target=%v", evaluatedSuccessfully, w.inputFilename)
+ 	safelyCloseFile(w.tempFile)
+-	if evaluatedSuccessfully {
+-		log.Debug("Moving temp file to target")
+-		return tryRenameFile(w.tempFile.Name(), w.inputFilename)
++	if !evaluatedSuccessfully {
++		tryRemoveTempFile(w.tempFile.Name())
++		return nil
++	}
++
++	if w.options.DryRun {
++		defer tryRemoveTempFile(w.tempFile.Name())
++		return w.writeDiff()
++	}
++
++	if w.options.Backup {
++		if err := w.writeBackup(); err != nil {
++			tryRemoveTempFile(w.tempFile.Name())
++			return fmt.Errorf("failed to write backup of %v, file left unchanged: %w", w.inputFilename, err)
++		}
++	}
++
++	log.Debug("Moving temp file to target")
++	return tryRenameFile(w.tempFile.Name(), w.inputFilename)
++}
++
++func (w *writeInPlaceHandlerImpl) writeBackup() error {
++	backupFilename := w.inputFilename + BackupSuffix
++	log.Debug("Backing up %v to %v", w.inputFilename, backupFilename)
++	if err := copyFileContents(w.inputFilename, backupFilename); err != nil {
++		return err
++	}
++	info, err := os.Stat(w.inputFilename)
++	if err != nil {
++		return err
+ 	}
+-	tryRemoveTempFile(w.tempFile.Name())
++	return os.Chmod(backupFilename, info.Mode())
++}
+ 
+-	return nil
++func (w *writeInPlaceHandlerImpl) writeDiff() error {
++	original, err := os.ReadFile(w.inputFilename) // #nosec
++	if err != nil {
++		return err
++	}
++	updated, err := os.ReadFile(w.tempFile.Name()) // #nosec
++	if err != nil {
++		return err
++	}
++	out := w.options.DiffOut
++	if out == nil {
++		out = io.Discard
++	}
++	return diff.Text(w.inputFilename, w.inputFilename+" (updated)", string(original), string(updated), out)
+ }

@@ -1,0 +1,49 @@
+diff --git a/docs/user-guide/cli.md b/docs/user-guide/cli.md
+index d99e50e..34542ba 100644
+--- a/docs/user-guide/cli.md
++++ b/docs/user-guide/cli.md
+@@ -166,14 +166,14 @@ Example output:
+ 
+ ```
+          Environment stats
+-┌──────────────┬───────┬────────────┬──────────┐
+-│ Type         │ Count │ Total size │ Avg size │
+-├──────────────┼───────┼────────────┼──────────┤
+-│ venv         │    12 │    4.2 GB  │  350 MB  │
+-│ conda        │     3 │    2.1 GB  │  700 MB  │
+-│ cache        │    45 │  890.0 MB  │   20 MB  │
+-│ poetry       │     6 │  750.0 MB  │  125 MB  │
+-└──────────────┴───────┴────────────┴──────────┘
++┌──────────────┬───────┬────────────┬───────┬──────────┐
++│ Type         │ Count │ Total size │ Share │ Avg size │
++├──────────────┼───────┼────────────┼───────┼──────────┤
++│ venv         │    12 │    4.2 GB  │ 53.2% │  350 MB  │
++│ conda        │     3 │    2.1 GB  │ 26.6% │  700 MB  │
++│ cache        │    45 │  890.0 MB  │ 11.3% │   20 MB  │
++│ poetry       │     6 │  750.0 MB  │  9.5% │  125 MB  │
++└──────────────┴───────┴────────────┴───────┴──────────┘
+ 
+ Total: 66 environment(s) — 7.9 GB
+ ```
+diff --git a/killpy/commands/stats.py b/killpy/commands/stats.py
+index f90b05b..51a0a9b 100644
+--- a/killpy/commands/stats.py
++++ b/killpy/commands/stats.py
+@@ -90,14 +90,17 @@ def stats_cmd(path: Path, as_json: bool, min_size: int | None, history: bool) ->
+     table.add_column("Type", style="dim", min_width=14)
+     table.add_column("Count", justify="right", min_width=7)
+     table.add_column("Total size", justify="right", min_width=12)
++    table.add_column("Share", justify="right", min_width=7)
+     table.add_column("Avg size", justify="right", min_width=10)
+ 
+     for env_type, data in sorted(by_type.items(), key=lambda x: -x[1]["size_bytes"]):
+         avg = data["size_bytes"] // data["count"] if data["count"] else 0
++        share = (data["size_bytes"] / total_bytes * 100) if total_bytes else 0.0
+         table.add_row(
+             env_type,
+             str(data["count"]),
+             format_size(data["size_bytes"]),
++            f"{share:.1f}%",
+             format_size(avg),
+         )
+ 

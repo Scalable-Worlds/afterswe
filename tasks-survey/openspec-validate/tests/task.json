@@ -1,0 +1,7 @@
+{
+ "task": "openspec-validate",
+ "project": "openspec",
+ "command": "validate",
+ "request": "open",
+ "k": 1
+}

@@ -1,0 +1,87 @@
+diff --git a/internal/subcommands/table.go b/internal/subcommands/table.go
+index 648a2b1..bc54bde 100644
+--- a/internal/subcommands/table.go
++++ b/internal/subcommands/table.go
+@@ -22,8 +22,8 @@ import (
+ 	"github.com/sinclairtarget/git-who/internal/tally"
+ )
+ 
+-const narrowWidth = 55
+-const wideWidth = 80
++const narrowWidth = 67
++const wideWidth = 92
+ const maxBeforeColorAlternating = 14
+ 
+ func pickWidth(mode tally.TallyMode, showEmail bool) int {
+@@ -282,28 +282,22 @@ func writeTable(
+ 
+ 	if mode == tally.LinesMode || mode == tally.FilesMode {
+ 		fmt.Printf(
+-			"│%-*s %-11s %7s %7s  %17s│\n",
+-			colwidth-36-13,
++			"│%-*s %-11s %-11s %7s %7s  %17s│\n",
++			colwidth-61,
+ 			"Author",
+ 			"Last Edit",
++			"First Edit",
+ 			"Commits",
+ 			"Files",
+ 			"Lines (+/-)",
+ 		)
+-	} else if mode == tally.FirstModifiedMode {
+-		fmt.Printf(
+-			"│%-*s %-11s %7s│\n",
+-			colwidth-22,
+-			"Author",
+-			"First Edit",
+-			"Commits",
+-		)
+ 	} else {
+ 		fmt.Printf(
+-			"│%-*s %-11s %7s│\n",
+-			colwidth-22,
++			"│%-*s %-11s %-11s %7s│\n",
++			colwidth-34,
+ 			"Author",
+ 			"Last Edit",
++			"First Edit",
+ 			"Commits",
+ 		)
+ 	}
+@@ -329,30 +323,23 @@ func writeTable(
+ 
+ 		if mode == tally.LinesMode || mode == tally.FilesMode {
+ 			fmt.Printf(
+-				"│%s%s %-11s %7s %7s  %17s%s│\n",
++				"│%s%s %-11s %-11s %7s %7s  %17s%s│\n",
+ 				alternating,
+-				formatAuthor(t, showEmail, colwidth-36-13),
++				formatAuthor(t, showEmail, colwidth-61),
+ 				format.RelativeTime(progStart, t.LastCommitTime),
++				format.RelativeTime(progStart, t.FirstCommitTime),
+ 				format.Number(t.Commits),
+ 				format.Number(t.FileCount),
+ 				lines,
+ 				pretty.Reset(),
+ 			)
+-		} else if mode == tally.FirstModifiedMode {
+-			fmt.Printf(
+-				"│%s%s %-11s %7s%s│\n",
+-				alternating,
+-				formatAuthor(t, showEmail, colwidth-22),
+-				format.RelativeTime(progStart, t.FirstCommitTime),
+-				format.Number(t.Commits),
+-				pretty.Reset(),
+-			)
+ 		} else {
+ 			fmt.Printf(
+-				"│%s%s %-11s %7s%s│\n",
++				"│%s%s %-11s %-11s %7s%s│\n",
+ 				alternating,
+-				formatAuthor(t, showEmail, colwidth-22),
++				formatAuthor(t, showEmail, colwidth-34),
+ 				format.RelativeTime(progStart, t.LastCommitTime),
++				format.RelativeTime(progStart, t.FirstCommitTime),
+ 				format.Number(t.Commits),
+ 				pretty.Reset(),
+ 			)

@@ -1,0 +1,35 @@
+diff --git a/crates/prek/src/cli/identify.rs b/crates/prek/src/cli/identify.rs
+index 1ee5f3f0..092e4db8 100644
+--- a/crates/prek/src/cli/identify.rs
++++ b/crates/prek/src/cli/identify.rs
+@@ -27,11 +27,17 @@ pub(crate) fn identify(
+         match tags_from_path(path) {
+             Ok(tags) => match output_format {
+                 IdentifyOutputFormat::Text => {
++                    let tags = if !tags.is_disjoint(&prek_identify::tags::TAG_SET_SYMLINK) {
++                        let target = std::fs::read_link(path)?;
++                        format!("symlink -> {}", target.display())
++                    } else {
++                        tags.iter().join(", ")
++                    };
+                     writeln!(
+                         printer.stdout_important(),
+                         "{}: {}",
+                         path.display().bold(),
+-                        tags.iter().join(", ")
++                        tags
+                     )?;
+                 }
+                 IdentifyOutputFormat::Json => {
+diff --git a/crates/prek/tests/identify.rs b/crates/prek/tests/identify.rs
+index 0b9cbde8..56ccb0da 100644
+--- a/crates/prek/tests/identify.rs
++++ b/crates/prek/tests/identify.rs
+@@ -29,6 +29,7 @@ fn identify_text_with_missing_paths() {
+     );
+ }
+ 
++
+ #[cfg(unix)] // "executable" tag is different on Windows
+ #[test]
+ fn identify_json_with_missing_paths() {

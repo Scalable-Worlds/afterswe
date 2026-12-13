@@ -1,0 +1,7 @@
+{
+ "task": "openspec-list",
+ "project": "openspec",
+ "command": "list",
+ "request": "open",
+ "k": 1
+}

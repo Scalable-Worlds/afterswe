@@ -1,0 +1,10 @@
+diff --git a/packages/skillport-core/src/skillport/interfaces/cli/commands/doc.py b/packages/skillport-core/src/skillport/interfaces/cli/commands/doc.py
+index a34d179..477b767 100644
+--- a/packages/skillport-core/src/skillport/interfaces/cli/commands/doc.py
++++ b/packages/skillport-core/src/skillport/interfaces/cli/commands/doc.py
+@@ -311,3 +311,5 @@ def doc(
+         else:
+             update_agents_md(out_path, block, append=append)
+         console.print(f"[success]Generated {len(skills)} skill(s) to {out_path}[/success]")
++        for skill in skills:
++            console.print(f"  {skill.id}")

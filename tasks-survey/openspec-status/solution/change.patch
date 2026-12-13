@@ -1,0 +1,74 @@
+diff --git a/src/commands/workflow/status.ts b/src/commands/workflow/status.ts
+index c8eba1a..2d10a62 100644
+--- a/src/commands/workflow/status.ts
++++ b/src/commands/workflow/status.ts
+@@ -27,6 +27,7 @@ import {
+   findNestedChanges,
+ } from '../../utils/nested-change.js';
+ import type { StoreDiagnostic } from '../../core/store/errors.js';
++import { getTaskProgressForChange, type TaskProgress } from '../../utils/task-progress.js';
+ import {
+   validateChangeExists,
+   validateSchemaExists,
+@@ -54,7 +55,7 @@ export interface StatusOptions {
+ 
+ // A batch entry is either a fully loaded status or, for a change that failed
+ // to load, the change name plus the diagnostic — the sweep never aborts.
+-type BatchStatusEntry = ChangeStatus | { changeName: string; status: StoreDiagnostic[] };
++type BatchStatusEntry = (ChangeStatus & { taskProgress: TaskProgress }) | { changeName: string; status: StoreDiagnostic[] };
+ 
+ // The --all --json failure null-shape. Root-selection failures (handled in
+ // resolveRootForCommand) and thrown errors (caught by the CLI wrapper) must
+@@ -107,14 +108,17 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
+ 
+     // Single definition of "load one change's status" so the batch and
+     // single-change payloads can never drift apart.
+-    const loadStatus = (changeName: string): ChangeStatus =>
+-      formatChangeStatus(
++    const loadStatus = async (changeName: string): Promise<ChangeStatus & { taskProgress: TaskProgress }> => {
++      const status = formatChangeStatus(
+         loadChangeContext(projectRoot, changeName, options.schema, {
+           changeDir: getChangeDir(planningHome, changeName),
+           planningHome,
+         }),
+         statusOptions
+       );
++      const taskProgress = await getTaskProgressForChange(root.changesDir, changeName, projectRoot);
++      return { ...status, taskProgress };
++    };
+ 
+     // Handle no-changes case gracefully — status is informational,
+     // so "no changes" is a valid state, not an error.
+@@ -167,7 +171,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
+             continue;
+           }
+           try {
+-            entries.push(loadStatus(changeName));
++            entries.push(await loadStatus(changeName));
+           } catch (error) {
+             // One malformed change must not blank the sweep; carry its
+             // diagnostic in place and keep going.
+@@ -227,7 +231,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
+     }
+ 
+     // loadChangeContext will auto-detect schema from metadata if not provided
+-    const status = loadStatus(changeName);
++    const status = await loadStatus(changeName);
+ 
+     spinner?.stop();
+ 
+@@ -265,6 +269,14 @@ export function printStatusText(status: ChangeStatus, options: PrintStatusTextOp
+   }
+   const skippedSuffix = skippedCount > 0 ? ` (${skippedCount} skipped)` : '';
+   console.log(`Progress: ${doneCount}/${total} artifacts complete${skippedSuffix}`);
++  const taskProgress = (status as ChangeStatus & { taskProgress?: TaskProgress }).taskProgress;
++  if (taskProgress) {
++    console.log(
++      taskProgress.total === 0
++        ? 'Tasks: No tasks tracked'
++        : `Tasks: ${taskProgress.completed}/${taskProgress.total} complete`
++    );
++  }
+   console.log();
+ 
+   for (const artifact of status.artifacts) {

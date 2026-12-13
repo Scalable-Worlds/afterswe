@@ -1,0 +1,7 @@
+{
+ "task": "conan-list-narrow",
+ "project": "conan",
+ "command": "list",
+ "request": "narrow",
+ "k": 1
+}

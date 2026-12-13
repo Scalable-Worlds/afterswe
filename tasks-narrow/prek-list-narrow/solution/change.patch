@@ -1,0 +1,502 @@
+diff --git a/crates/prek/src/cli/list.rs b/crates/prek/src/cli/list.rs
+index 73365f89..2717a959 100644
+--- a/crates/prek/src/cli/list.rs
++++ b/crates/prek/src/cli/list.rs
+@@ -111,7 +111,7 @@ pub(crate) async fn list(
+                 }
+             } else {
+                 for hook in &hooks {
+-                    writeln!(printer.stdout(), "{}", hook.full_id())?;
++                    writeln!(printer.stdout(), "{} ({})", hook.full_id(), hook.name)?;
+                 }
+             }
+         }
+diff --git a/crates/prek/tests/init.rs b/crates/prek/tests/init.rs
+index 96f7d810..663ff7b2 100644
+--- a/crates/prek/tests/init.rs
++++ b/crates/prek/tests/init.rs
+@@ -54,16 +54,16 @@ fn init_child_project_refreshes_parent_workspace() -> anyhow::Result<()> {
+     ");
+     assert!(child.child(PREK_TOML).is_file());
+ 
+-    cmd_snapshot!(context, context.list(), @r#"
++    cmd_snapshot!(context, context.list(), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    child:trailing-whitespace
+-    child:end-of-file-fixer
+-    child:check-added-large-files
++    child:trailing-whitespace (trim trailing whitespace)
++    child:end-of-file-fixer (fix end of files)
++    child:check-added-large-files (check for added large files)
+ 
+     ----- stderr -----
+-    "#);
++    ");
+ 
+     Ok(())
+ }
+diff --git a/crates/prek/tests/list.rs b/crates/prek/tests/list.rs
+index 53676803..4fcb1485 100644
+--- a/crates/prek/tests/list.rs
++++ b/crates/prek/tests/list.rs
+@@ -3,6 +3,7 @@ use indoc::indoc;
+ 
+ mod common;
+ 
++/// The default listing shows each hook's configured name beside its full ID.
+ #[test]
+ fn list_basic() {
+     let context = TestEnv::new()
+@@ -24,12 +25,12 @@ fn list_basic() {
+     "})
+         .init_git();
+ 
+-    cmd_snapshot!(context, context.list(), @r"
++    cmd_snapshot!(context, context.list(), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:check-yaml
+-    .:check-json
++    .:check-yaml (Check YAML)
++    .:check-json (Check JSON)
+ 
+     ----- stderr -----
+     ");
+@@ -146,22 +147,22 @@ fn list_with_hook_ids_filter() {
+         .init_git();
+ 
+     // Test filtering by specific hook ID
+-    cmd_snapshot!(context, context.list().arg("check-yaml"), @r"
++    cmd_snapshot!(context, context.list().arg("check-yaml"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:check-yaml
++    .:check-yaml (Check YAML)
+ 
+     ----- stderr -----
+     ");
+ 
+     // Test filtering by multiple hook IDs
+-    cmd_snapshot!(context, context.list().arg("check-yaml").arg("check-json"), @r"
++    cmd_snapshot!(context, context.list().arg("check-yaml").arg("check-json"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:check-yaml
+-    .:check-json
++    .:check-yaml (Check YAML)
++    .:check-json (Check JSON)
+ 
+     ----- stderr -----
+     ");
+@@ -193,20 +194,20 @@ fn list_with_language_filter() {
+         .init_git();
+ 
+     // Test filtering by language
+-    cmd_snapshot!(context, context.list().arg("--language").arg("system"), @r"
++    cmd_snapshot!(context, context.list().arg("--language").arg("system"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:check-yaml
++    .:check-yaml (Check YAML)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--language").arg("python"), @r"
++    cmd_snapshot!(context, context.list().arg("--language").arg("python"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:format-python
++    .:format-python (Format Python)
+ 
+     ----- stderr -----
+     ");
+@@ -240,23 +241,23 @@ fn list_with_stage_filter() {
+         .init_git();
+ 
+     // Test filtering by stage
+-    cmd_snapshot!(context, context.list().arg("--hook-stage").arg("pre-commit"), @r"
++    cmd_snapshot!(context, context.list().arg("--hook-stage").arg("pre-commit"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:check-yaml
+-    .:check-toml
++    .:check-yaml (Check YAML)
++    .:check-toml (Check TOML)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--hook-stage").arg("pre-push"), @r"
++    cmd_snapshot!(context, context.list().arg("--hook-stage").arg("pre-push"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:check-yaml
+-    .:check-json
+-    .:check-toml
++    .:check-yaml (Check YAML)
++    .:check-json (Check JSON)
++    .:check-toml (Check TOML)
+ 
+     ----- stderr -----
+     ");
+@@ -295,52 +296,52 @@ fn list_with_group_filter() {
+     "})
+         .init_git();
+ 
+-    cmd_snapshot!(context, context.list().arg("--group").arg("ci"), @r"
++    cmd_snapshot!(context, context.list().arg("--group").arg("ci"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:fast-lint
+-    .:slow-lint
++    .:fast-lint (Fast Lint)
++    .:slow-lint (Slow Lint)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--no-group").arg("format"), @r"
++    cmd_snapshot!(context, context.list().arg("--no-group").arg("format"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:fast-lint
+-    .:slow-lint
+-    .:ungrouped
++    .:fast-lint (Fast Lint)
++    .:slow-lint (Slow Lint)
++    .:ungrouped (Ungrouped)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--group").arg("@ungrouped"), @r"
++    cmd_snapshot!(context, context.list().arg("--group").arg("@ungrouped"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:ungrouped
++    .:ungrouped (Ungrouped)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--no-group").arg("@ungrouped"), @r"
++    cmd_snapshot!(context, context.list().arg("--no-group").arg("@ungrouped"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:fast-lint
+-    .:slow-lint
+-    .:format
++    .:fast-lint (Fast Lint)
++    .:slow-lint (Slow Lint)
++    .:format (Format)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--group").arg("ci").arg("--no-group").arg("slow"), @r"
++    cmd_snapshot!(context, context.list().arg("--group").arg("ci").arg("--no-group").arg("slow"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:fast-lint
++    .:fast-lint (Fast Lint)
+ 
+     ----- stderr -----
+     ");
+@@ -354,11 +355,11 @@ fn list_with_group_filter() {
+     warning: group selector `--group=missing` did not match any hooks
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--require-group").arg("ci").arg("--require-group").arg("slow"), @r"
++    cmd_snapshot!(context, context.list().arg("--require-group").arg("ci").arg("--require-group").arg("slow"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:slow-lint
++    .:slow-lint (Slow Lint)
+ 
+     ----- stderr -----
+     ");
+@@ -394,11 +395,11 @@ fn list_group_excluded_remote_repo_is_not_cloned() {
+ 
+     cmd_snapshot!(context,
+         context.list().arg("--group").arg("ci"),
+-        @r"
++        @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:end-of-file-fixer
++    .:end-of-file-fixer (fix end of files)
+ 
+     ----- stderr -----
+     "
+@@ -427,11 +428,11 @@ fn list_with_aliases() {
+         .init_git();
+ 
+     // Test that aliases are recognized
+-    cmd_snapshot!(context, context.list().arg("yaml-check"), @r"
++    cmd_snapshot!(context, context.list().arg("yaml-check"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:check-yaml
++    .:check-yaml (Check YAML)
+ 
+     ----- stderr -----
+     ");
+@@ -626,15 +627,15 @@ fn workspace_list() {
+     );
+     context.git().add(".");
+ 
+-    cmd_snapshot!(context, context.list(), @r"
++    cmd_snapshot!(context, context.list(), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    nested/project4:show-cwd
+-    project3/project5:show-cwd
+-    project2:show-cwd
+-    project3:show-cwd
+-    .:show-cwd
++    nested/project4:show-cwd (Show CWD)
++    project3/project5:show-cwd (Show CWD)
++    project2:show-cwd (Show CWD)
++    project3:show-cwd (Show CWD)
++    .:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     ");
+@@ -755,12 +756,12 @@ fn workspace_list() {
+     ----- stderr -----
+     "#);
+ 
+-    cmd_snapshot!(context, context.list().current_dir(cwd.join("project3")), @r"
++    cmd_snapshot!(context, context.list().current_dir(cwd.join("project3")), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    project5:show-cwd
+-    .:show-cwd
++    project5:show-cwd (Show CWD)
++    .:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     ");
+@@ -812,64 +813,64 @@ fn list_with_selectors() {
+     );
+     context.git().add(".");
+ 
+-    cmd_snapshot!(context, context.list().arg("project2/"), @r"
++    cmd_snapshot!(context, context.list().arg("project2/"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    project2:show-cwd
++    project2:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--skip").arg("project2/"), @r"
++    cmd_snapshot!(context, context.list().arg("--skip").arg("project2/"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    nested/project4:show-cwd
+-    project3/project5:show-cwd
+-    project3:show-cwd
+-    .:show-cwd
++    nested/project4:show-cwd (Show CWD)
++    project3/project5:show-cwd (Show CWD)
++    project3:show-cwd (Show CWD)
++    .:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--skip").arg("nested/").arg("--skip").arg("project3/"), @r"
++    cmd_snapshot!(context, context.list().arg("--skip").arg("nested/").arg("--skip").arg("project3/"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    project2:show-cwd
+-    .:show-cwd
++    project2:show-cwd (Show CWD)
++    .:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("show-cwd"), @r"
++    cmd_snapshot!(context, context.list().arg("show-cwd"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    nested/project4:show-cwd
+-    project3/project5:show-cwd
+-    project2:show-cwd
+-    project3:show-cwd
+-    .:show-cwd
++    nested/project4:show-cwd (Show CWD)
++    project3/project5:show-cwd (Show CWD)
++    project2:show-cwd (Show CWD)
++    project3:show-cwd (Show CWD)
++    .:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("project2:show-cwd"), @r"
++    cmd_snapshot!(context, context.list().arg("project2:show-cwd"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    project2:show-cwd
++    project2:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg(".:show-cwd"), @r"
++    cmd_snapshot!(context, context.list().arg(".:show-cwd"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:show-cwd
++    .:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     ");
+@@ -882,28 +883,28 @@ fn list_with_selectors() {
+     ----- stderr -----
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--skip").arg("project2:show-cwd").arg("--skip").arg("nested:show-cwd"), @r"
++    cmd_snapshot!(context, context.list().arg("--skip").arg("project2:show-cwd").arg("--skip").arg("nested:show-cwd"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    nested/project4:show-cwd
+-    project3/project5:show-cwd
+-    project3:show-cwd
+-    .:show-cwd
++    nested/project4:show-cwd (Show CWD)
++    project3/project5:show-cwd (Show CWD)
++    project3:show-cwd (Show CWD)
++    .:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     warning: selector `--skip=nested:show-cwd` did not match any hooks
+     ");
+ 
+-    cmd_snapshot!(context, context.list().arg("--skip").arg("non-exist"), @r"
++    cmd_snapshot!(context, context.list().arg("--skip").arg("non-exist"), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    nested/project4:show-cwd
+-    project3/project5:show-cwd
+-    project2:show-cwd
+-    project3:show-cwd
+-    .:show-cwd
++    nested/project4:show-cwd (Show CWD)
++    project3/project5:show-cwd (Show CWD)
++    project2:show-cwd (Show CWD)
++    project3:show-cwd (Show CWD)
++    .:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     warning: selector `--skip=non-exist` did not match any hooks
+@@ -920,11 +921,11 @@ fn list_with_selectors() {
+       caused by: path is outside the workspace root
+     ");
+ 
+-    cmd_snapshot!(context, context.list().current_dir(context.work_dir().join("project2")), @r"
++    cmd_snapshot!(context, context.list().current_dir(context.work_dir().join("project2")), @"
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:show-cwd
++    .:show-cwd (Show CWD)
+ 
+     ----- stderr -----
+     ");
+@@ -985,7 +986,7 @@ fn list_reuses_cached_tag_for_offline_commit_pin() -> anyhow::Result<()> {
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:example
++    .:example (Example)
+ 
+     ----- stderr -----
+     ");
+diff --git a/crates/prek/tests/project_manifests.rs b/crates/prek/tests/project_manifests.rs
+index 034ad458..787ba647 100644
+--- a/crates/prek/tests/project_manifests.rs
++++ b/crates/prek/tests/project_manifests.rs
+@@ -54,9 +54,9 @@ fn discover_manifest_projects() {
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    python/child:check-json
+-    rust:check-toml
+-    .:identity
++    python/child:check-json (check json)
++    rust:check-toml (check toml)
++    .:identity (identity)
+ 
+     ----- stderr -----
+     ");
+@@ -67,8 +67,8 @@ fn discover_manifest_projects() {
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    rust:check-toml
+-    .:identity
++    rust:check-toml (check toml)
++    .:identity (identity)
+ 
+     ----- stderr -----
+     ");
+@@ -96,7 +96,7 @@ fn manifest_precedence() {
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:identity
++    .:identity (identity)
+ 
+     ----- stderr -----
+     warning: Multiple configuration files found (`.pre-commit-config.yaml`, `pyproject.toml`, `Cargo.toml`); using `[TEMP_DIR]/.pre-commit-config.yaml`
+@@ -107,7 +107,7 @@ fn manifest_precedence() {
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:check-json
++    .:check-json (check json)
+ 
+     ----- stderr -----
+     warning: Multiple configuration files found (`pyproject.toml`, `Cargo.toml`); using `[TEMP_DIR]/pyproject.toml`
+@@ -118,7 +118,7 @@ fn manifest_precedence() {
+     success: true
+     exit_code: 0
+     ----- stdout -----
+-    .:check-json
++    .:check-json (check json)
+ 
+     ----- stderr -----
+     ");

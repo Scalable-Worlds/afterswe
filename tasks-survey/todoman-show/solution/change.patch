@@ -1,0 +1,67 @@
+diff --git a/CHANGELOG.rst b/CHANGELOG.rst
+index a990ba2..909e37d 100644
+--- a/CHANGELOG.rst
++++ b/CHANGELOG.rst
+@@ -7,6 +7,9 @@ releases, in reverse chronological order.
+ v4.7.0
+ ------
+ 
++* ``show`` now displays all recorded fields (status, priority, progress,
++  categories, dates, recurrence, UID and path), not just summary, description
++  and location.
+ * **BREAKING**: Dropped support for Python 3.9.
+ * Removed ``bin/todo``. It is no longer required, as the entry point generated
+   by setuptools no longer has performance issues.
+diff --git a/tests/test_formatter.py b/tests/test_formatter.py
+index 15946fb..8868190 100644
+--- a/tests/test_formatter.py
++++ b/tests/test_formatter.py
+@@ -125,7 +125,13 @@ def test_detailed_format(runner: CliRunner, todo_factory: Callable) -> None:
+     ]
+ 
+     assert not result.exception
+-    assert result.output.strip().splitlines() == expected
++    lines = result.output.strip().splitlines()
++    # Metadata block: Created, UID and Path are always present.
++    assert lines[0] == expected[0]
++    assert lines[2].startswith("Created: ")
++    assert lines[3].startswith("UID: ")
++    assert lines[4].startswith("Path: ")
++    assert lines[5:] == expected[1:]
+ 
+ 
+ def test_parse_time(default_formatter: DefaultFormatter) -> None:
+diff --git a/todoman/formatters.py b/todoman/formatters.py
+index 2424eef..4ca87cc 100644
+--- a/todoman/formatters.py
++++ b/todoman/formatters.py
+@@ -187,6 +187,29 @@ class DefaultFormatter(Formatter):
+ 
+     def detailed(self, todo: Todo) -> str:
+         extra_lines = []
++
++        fields = [
++            ("Status", todo.status if todo.status != "NEEDS-ACTION" else ""),
++            ("Priority", self.format_priority(todo.priority) if todo.priority else ""),
++            ("Progress", f"{todo.percent_complete}%" if todo.percent_complete else ""),
++            ("Categories", self.format_categories(todo.categories)),
++            ("Start", self.format_datetime(todo.start)),
++            ("Due", self.format_datetime(todo.due)),
++            ("Completed", self.format_datetime(todo.completed_at)),
++            ("Recurrence", todo.rrule),
++            ("Created", self.format_datetime(todo.created_at)),
++            ("Modified", self.format_datetime(todo.last_modified)),
++            ("UID", todo.uid),
++            ("Path", todo.path),
++        ]
++        lines = [
++            f"{click.style(name + ':', fg='white')} {value}"
++            for name, value in fields
++            if value
++        ]
++        if lines:
++            extra_lines.append("\n\n" + "\n".join(lines))
++
+         if todo.description:
+             extra_lines.append(self._format_multiline("Description", todo.description))
+ 

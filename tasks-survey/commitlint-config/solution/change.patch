@@ -1,0 +1,250 @@
+diff --git a/@commitlint/cli/fixtures/rule-sources/base.js b/@commitlint/cli/fixtures/rule-sources/base.js
+new file mode 100644
+index 00000000..5703158f
+--- /dev/null
++++ b/@commitlint/cli/fixtures/rule-sources/base.js
+@@ -0,0 +1,6 @@
++module.exports = {
++	rules: {
++		"type-enum": [2, "always", ["feat", "fix"]],
++		"subject-case": [2, "always", "lower-case"],
++	},
++};
+diff --git a/@commitlint/cli/fixtures/rule-sources/commitlint.config.js b/@commitlint/cli/fixtures/rule-sources/commitlint.config.js
+new file mode 100644
+index 00000000..cee1ffc7
+--- /dev/null
++++ b/@commitlint/cli/fixtures/rule-sources/commitlint.config.js
+@@ -0,0 +1,6 @@
++module.exports = {
++	extends: ["./base.js"],
++	rules: {
++		"subject-case": [1, "always", "sentence-case"],
++	},
++};
+diff --git a/@commitlint/cli/src/cli.test.ts b/@commitlint/cli/src/cli.test.ts
+index 56bb3d80..9303a304 100644
+--- a/@commitlint/cli/src/cli.test.ts
++++ b/@commitlint/cli/src/cli.test.ts
+@@ -851,7 +851,10 @@ describe("should print config", () => {
+ 		  rules: { 'type-enum': [ 2, 'never', [ 'foo' ] ] },
+ 		  helpUrl: 'https://github.com/conventional-changelog/commitlint/#what-is-commitlint',
+ 		  prompt: {}
+-		}"
++		}
++
++		rule sources (last one wins):
++		  type-enum  commitlint.config.js"
+ 	`);
+ 	});
+ 
+@@ -875,7 +878,10 @@ describe("should print config", () => {
+ 		  rules: { 'type-enum': [ 2, 'never', [ 'foo' ] ] },
+ 		  helpUrl: 'https://github.com/conventional-changelog/commitlint/#what-is-commitlint',
+ 		  prompt: {}
+-		}"
++		}
++
++		rule sources (last one wins):
++		  type-enum  commitlint.config.js"
+ 	`);
+ 	});
+ 
+@@ -888,6 +894,24 @@ describe("should print config", () => {
+ 		);
+ 	});
+ 
++	test("should print where each rule came from, including overridden sources", async () => {
++		const cwd = await gitBootstrap("fixtures/rule-sources");
++		const result = cli(["--print-config=text", "--no-color"], { cwd })();
++		const output = await result;
++		expect(output.stdout).toMatch(/rule sources \(last one wins\):/);
++		expect(output.stdout).toMatch(
++			/subject-case\s+commitlint\.config\.js \(overrides \.\/base\.js\)/,
++		);
++		expect(output.stdout).toMatch(/type-enum\s+\.\/base\.js\n/);
++	});
++
++	test("should keep json output free of rule sources", async () => {
++		const cwd = await gitBootstrap("fixtures/rule-sources");
++		const result = cli(["--print-config=json", "--no-color"], { cwd })();
++		const output = await result;
++		expect(JSON.parse(output.stdout.trim())).not.toHaveProperty("ruleSources");
++	});
++
+ 	test("should print default config with --default-config flag when no config file is found", async () => {
+ 		const cwd = await gitBootstrap("fixtures/no-config");
+ 		const result = cli(["--print-config=json", "--no-color", "--default-config"], { cwd })();
+diff --git a/@commitlint/cli/src/cli.ts b/@commitlint/cli/src/cli.ts
+index 3fb75a77..cc15f511 100644
+--- a/@commitlint/cli/src/cli.ts
++++ b/@commitlint/cli/src/cli.ts
+@@ -228,7 +228,7 @@ async function main(args: MainArgs): Promise<void> {
+ 	}
+ 
+ 	if (typeof options["print-config"] === "string") {
+-		const loaded = await loadConfig(flags);
++		const { ruleSources, ...loaded } = await loadConfig(flags);
+ 
+ 		switch (options["print-config"]) {
+ 			case "json":
+@@ -238,6 +238,10 @@ async function main(args: MainArgs): Promise<void> {
+ 			case "text":
+ 			default:
+ 				console.log(util.inspect(loaded, false, null, options.color));
++				const sources = formatRuleSources(loaded.rules, ruleSources, flags.cwd);
++				if (sources !== "") {
++					console.log(sources);
++				}
+ 				return;
+ 		}
+ 	}
+@@ -405,6 +409,40 @@ async function main(args: MainArgs): Promise<void> {
+ 	}
+ }
+ 
++/**
++ * Explain where each effective rule came from. The last source in each chain
++ * is the one that set the effective value; earlier ones were overridden.
++ */
++function formatRuleSources(
++	rules: QualifiedConfig["rules"],
++	ruleSources: QualifiedConfig["ruleSources"] = {},
++	cwd: string,
++): string {
++	const names = Object.keys(rules);
++	if (names.length === 0) {
++		return "";
++	}
++
++	const width = Math.max(...names.map((name) => name.length));
++	const lines = names.map((name) => {
++		const chain = (ruleSources[name] ?? []).map((source) => displaySource(source, cwd));
++		const effective = chain.at(-1) ?? "unknown";
++		const overridden = chain.slice(0, -1);
++		const note = overridden.length > 0 ? ` (overrides ${overridden.join(", ")})` : "";
++		return `  ${name.padEnd(width)}  ${effective}${note}`;
++	});
++
++	return ["", "rule sources (last one wins):", ...lines].join("\n");
++}
++
++function displaySource(source: string, cwd: string): string {
++	if (!path.isAbsolute(source)) {
++		return source;
++	}
++	const relative = path.relative(cwd, source);
++	return relative.startsWith("..") ? source : relative;
++}
++
+ function checkFromStdin(input: (string | number)[], flags: CliFlags): boolean {
+ 	return input.length === 0 && !checkFromRepository(flags);
+ }
+diff --git a/@commitlint/load/src/load.ts b/@commitlint/load/src/load.ts
+index 3c41828e..3cb7df24 100644
+--- a/@commitlint/load/src/load.ts
++++ b/@commitlint/load/src/load.ts
+@@ -85,10 +85,13 @@ export default async function load(
+ 	}
+ 
+ 	// Resolve extends key
++	const ruleSources: Record<string, string[]> = {};
+ 	const extended = await resolveExtends(config, {
+ 		prefix: "commitlint-config",
+ 		cwd: baseDirectory,
+ 		parserPreset: await config.parserPreset,
++		source: configFilePath ?? "seed",
++		ruleSources,
+ 	});
+ 
+ 	if (!extended.formatter || typeof extended.formatter !== "string") {
+@@ -146,6 +149,7 @@ export default async function load(
+ 		rules: rules,
+ 		helpUrl: helpUrl,
+ 		prompt,
++		ruleSources,
+ 	};
+ }
+ 
+diff --git a/@commitlint/resolve-extends/src/index.ts b/@commitlint/resolve-extends/src/index.ts
+index 2c334919..32dc94e9 100644
+--- a/@commitlint/resolve-extends/src/index.ts
++++ b/@commitlint/resolve-extends/src/index.ts
+@@ -215,6 +215,15 @@ export interface ResolveExtendsContext {
+ 	resolve?(id: string, ctx?: { prefix?: string; cwd?: string }): string;
+ 	resolveGlobal?: (id: string) => string;
+ 	dynamicImport?<T>(id: string): T | Promise<T>;
++	/** Label for the top-level `config` in `ruleSources`, e.g. its config file path. */
++	source?: string;
++	/** Output: filled with the sources of each rule, in merge order. */
++	ruleSources?: Record<string, string[]>;
++}
++
++interface SourcedConfig {
++	config: UserConfig;
++	source: string;
+ }
+ 
+ export default async function resolveExtends(
+@@ -223,9 +232,18 @@ export default async function resolveExtends(
+ ): Promise<UserConfig> {
+ 	const { extends: e } = config;
+ 	const extended = await loadExtends(config, context);
+-	extended.push(config);
++	extended.push({ config, source: context.source ?? "config" });
++
++	if (context.ruleSources) {
++		for (const { config: c, source } of extended) {
++			for (const name of Object.keys(c.rules ?? {})) {
++				(context.ruleSources[name] ??= []).push(source);
++			}
++		}
++	}
++
+ 	return extended.reduce(
+-		(r, { extends: _, ...c }) =>
++		(r, { config: { extends: _, ...c } }) =>
+ 			mergeWith(r, c, (objValue, srcValue, key) => {
+ 				if (key === "plugins") {
+ 					if (Array.isArray(objValue)) {
+@@ -242,11 +260,11 @@ export default async function resolveExtends(
+ async function loadExtends(
+ 	config: UserConfig = {},
+ 	context: ResolveExtendsContext = {},
+-): Promise<UserConfig[]> {
++): Promise<SourcedConfig[]> {
+ 	const { extends: e } = config;
+ 	const ext = e ? (Array.isArray(e) ? e : [e]) : [];
+ 
+-	return await ext.reduce(async (configs, raw) => {
++	return await ext.reduce<Promise<SourcedConfig[]>>(async (configs, raw) => {
+ 		const resolved = resolveConfig(raw, context);
+ 
+ 		// Shallow-copy so we never mutate an ESM namespace object (#4647).
+@@ -277,8 +295,8 @@ async function loadExtends(
+ 
+ 		validateConfig(resolved, config);
+ 
+-		return [...(await configs), ...(await loadExtends(c, ctx)), c];
+-	}, Promise.resolve<UserConfig[]>([]));
++		return [...(await configs), ...(await loadExtends(c, ctx)), { config: c, source: raw }];
++	}, Promise.resolve<SourcedConfig[]>([]));
+ }
+ 
+ function getId(raw: string = "", prefix: string = ""): string {
+diff --git a/@commitlint/types/src/load.ts b/@commitlint/types/src/load.ts
+index 8a9556ff..1fbcf72a 100644
+--- a/@commitlint/types/src/load.ts
++++ b/@commitlint/types/src/load.ts
+@@ -39,6 +39,11 @@ export interface QualifiedConfig {
+ 	plugins: PluginRecords;
+ 	helpUrl: string;
+ 	prompt: UserPromptConfig;
++	/**
++	 * For each rule, the sources that set it in merge order (lowest precedence first).
++	 * The last entry is the one that produced the effective rule.
++	 */
++	ruleSources?: Record<string, string[]>;
+ }
+ 
+ export interface ParserPreset {

@@ -1,0 +1,130 @@
+diff --git a/README.md b/README.md
+index 7a9ac91..d7089d9 100644
+--- a/README.md
++++ b/README.md
+@@ -91,6 +91,9 @@ notebooklm add-url <notebook_id> "https://en.wikipedia.org/wiki/Artificial_intel
+ # Ask a question
+ notebooklm query <notebook_id> "Summarize the history of AI"
+ 
++# Search the last 100 retrieved messages (case-insensitive)
++notebooklm get-conversation-history <notebook_id> --limit 100 --search "neural networks"
++
+ # Generate a podcast
+ notebooklm audio <notebook_id> --instructions "Make it humorous and casual"
+ ```
+@@ -135,10 +138,15 @@ asyncio.run(main())
+ | `add-file` | `NB_ID PATH [--mime-type]` | Add file source (native upload) |
+ | `add-pdf` | `NB_ID PATH` | Add PDF source (with text extraction) |
+ | `query` | `NB_ID TEXT` | Chat with the notebook |
++| `get-conversation-history` | `NB_ID [--limit N] [--search TEXT]` | Retrieve history or find text within it |
+ | `audio` | `NB_ID` | Generate podcast overview |
+ | `slides` | `NB_ID` | Generate slide deck |
+ | `research`| `NB_ID QUERY` | Start AI research agent |
+ 
++History search examines text fields in the response and shows matching text with its
++location in the nested response. `--limit` controls how many messages are requested
++from the service before searching (default 20), so increase it to search further back.
++
+ ## Advanced API Usage
+ 
+ ### High-Level Services
+diff --git a/src/notebooklm/notebooklm_cli.py b/src/notebooklm/notebooklm_cli.py
+index 9bbf6a8..0238b29 100644
+--- a/src/notebooklm/notebooklm_cli.py
++++ b/src/notebooklm/notebooklm_cli.py
+@@ -1178,11 +1178,26 @@ def get_summary(ctx, notebook_id):
+         raise SystemExit(1)
+ 
+ 
++def _history_matches(value, needle, path="$",):
++    """Yield matching text fields and their locations in an RPC response."""
++    if isinstance(value, str):
++        if needle in value.casefold():
++            yield path, value
++    elif isinstance(value, list):
++        for index, item in enumerate(value):
++            yield from _history_matches(item, needle, f"{path}[{index}]")
++    elif isinstance(value, dict):
++        for key, item in value.items():
++            yield from _history_matches(item, needle, f"{path}[{key!r}]")
++
++
+ @cli.command("get-conversation-history")
+ @click.argument("notebook_id")
+-@click.option("--limit", default=20, help="Number of messages to retrieve")
++@click.option("--limit", default=20, type=click.IntRange(min=1), show_default=True,
++              help="Number of messages to retrieve before searching")
++@click.option("--search", help="Find text in the retrieved history (case-insensitive)")
+ @click.pass_context
+-def get_conversation_history(ctx, notebook_id, limit):
++def get_conversation_history(ctx, notebook_id, limit, search):
+     """Get chat conversation history."""
+     try:
+         cookies, csrf, session_id = get_client(ctx)
+@@ -1194,10 +1209,20 @@ def get_conversation_history(ctx, notebook_id, limit):
+ 
+         history = run_async(_get())
+ 
+-        console.print(f"[bold cyan]Conversation History (last {limit}):[/bold cyan]")
+-        if history:
++        if search is not None:
++            matches = list(_history_matches(history, search.casefold()))
++            if matches:
++                console.print(f"[bold cyan]Matches in retrieved history ({len(matches)}):[/bold cyan]")
++                for path, value in matches:
++                    console.print(path, style="dim", markup=False)
++                    console.print(value, markup=False, highlight=False)
++            else:
++                console.print("[yellow]No matches in retrieved conversation history[/yellow]")
++        elif history:
++            console.print(f"[bold cyan]Conversation History (last {limit}):[/bold cyan]")
+             console.print(history)
+         else:
++            console.print(f"[bold cyan]Conversation History (last {limit}):[/bold cyan]")
+             console.print("[yellow]No conversation history found[/yellow]")
+ 
+     except Exception as e:
+diff --git a/tests/unit/test_cli.py b/tests/unit/test_cli.py
+index d669660..33a9d7d 100644
+--- a/tests/unit/test_cli.py
++++ b/tests/unit/test_cli.py
+@@ -107,3 +107,39 @@ class TestGenerateAudio:
+     def test_audio_with_instructions_option(self, runner):
+         result = runner.invoke(cli, ["audio", "--help"])
+         assert "--instructions" in result.output or "-i" in result.output
++
++
++class TestConversationHistory:
++    def test_search_nested_history_and_limit(self, runner):
++        with patch("notebooklm.notebooklm_cli.get_client", return_value=({}, "csrf", "session")), \
++             patch("notebooklm.notebooklm_cli.NotebookLMClient") as client_cls:
++            client = MagicMock()
++            client.__aenter__ = AsyncMock(return_value=client)
++            client.__aexit__ = AsyncMock(return_value=None)
++            client.get_conversation_history = AsyncMock(
++                return_value=[[{"text": "A [bold] Neural network answer"}, "unrelated"]]
++            )
++            client_cls.return_value = client
++            result = runner.invoke(cli, ["get-conversation-history", "nb", "--limit", "50", "--search", "NEURAL"])
++        assert result.exit_code == 0
++        assert "Neural network answer" in result.output
++        assert "[bold]" in result.output
++        assert "unrelated" not in result.output
++        assert "$[0][0]['text']" in result.output
++        client.get_conversation_history.assert_awaited_once_with("nb", limit=50)
++
++    def test_search_no_match(self, runner):
++        with patch("notebooklm.notebooklm_cli.get_client", return_value=({}, "csrf", "session")), \
++             patch("notebooklm.notebooklm_cli.NotebookLMClient") as client_cls:
++            client = MagicMock()
++            client.__aenter__ = AsyncMock(return_value=client)
++            client.__aexit__ = AsyncMock(return_value=None)
++            client.get_conversation_history = AsyncMock(return_value=[["hello"]])
++            client_cls.return_value = client
++            result = runner.invoke(cli, ["get-conversation-history", "nb", "--search", "missing"])
++        assert result.exit_code == 0
++        assert "No matches" in result.output
++
++    def test_limit_must_be_positive(self, runner):
++        result = runner.invoke(cli, ["get-conversation-history", "nb", "--limit", "0"])
++        assert result.exit_code != 0

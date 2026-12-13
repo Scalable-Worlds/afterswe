@@ -1,0 +1,7 @@
+{
+ "task": "yq-split-narrow",
+ "project": "yq",
+ "command": "split",
+ "request": "narrow",
+ "k": 1
+}

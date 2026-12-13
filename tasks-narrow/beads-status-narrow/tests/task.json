@@ -1,0 +1,7 @@
+{
+ "task": "beads-status-narrow",
+ "project": "beads",
+ "command": "status",
+ "request": "narrow",
+ "k": 1
+}

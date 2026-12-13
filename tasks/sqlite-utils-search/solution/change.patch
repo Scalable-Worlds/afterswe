@@ -1,0 +1,88 @@
+diff --git a/sqlite_utils/cli.py b/sqlite_utils/cli.py
+index b684662..3d931ce 100644
+--- a/sqlite_utils/cli.py
++++ b/sqlite_utils/cli.py
+@@ -2343,6 +2343,9 @@ def _execute_query(
+     "--sql", "show_sql", is_flag=True, help="Show SQL query that would be run"
+ )
+ @click.option("--quote", is_flag=True, help="Apply FTS quoting rules to search term")
++@click.option(
++    "--highlight", is_flag=True, help="Include a snippet with matching terms highlighted"
++)
+ @output_options
+ @load_extension_option
+ @click.pass_context
+@@ -2354,6 +2357,7 @@ def search(
+     order,
+     show_sql,
+     quote,
++    highlight,
+     column,
+     limit,
+     nl,
+@@ -2390,7 +2394,9 @@ def search(
+         for c in column:
+             if c not in table_columns:
+                 raise click.ClickException(f"Table '{dbtable}' has no column '{c}")
+-    sql = table_obj.search_sql(columns=column, order_by=order, limit=limit)
++    sql = table_obj.search_sql(
++        columns=column, order_by=order, limit=limit, include_snippet=highlight
++    )
+     if show_sql:
+         click.echo(sql)
+         return
+diff --git a/sqlite_utils/db.py b/sqlite_utils/db.py
+index ce0866c..b37d3749 100644
+--- a/sqlite_utils/db.py
++++ b/sqlite_utils/db.py
+@@ -4021,6 +4021,7 @@ class Table(Queryable):
+         offset: int | None = None,
+         where: str | None = None,
+         include_rank: bool = False,
++        include_snippet: bool = False,
+     ) -> str:
+         """ "
+         Return SQL string that can be used to execute searches against this table.
+@@ -4031,6 +4032,7 @@ class Table(Queryable):
+         :param offset: SQL offset
+         :param where: Extra SQL fragment for the WHERE clause
+         :param include_rank: Select the search rank column in the final query
++        :param include_snippet: Include a snippet showing matching text
+         """
+         # Pick names for table and rank column that don't clash
+         original = "original_" if self.name == "original" else "original"
+@@ -4075,6 +4077,10 @@ class Table(Queryable):
+             rank_implementation = f"rank_bm25(matchinfo({fts_table_quoted}, 'pcnalx'))"
+         if include_rank:
+             columns_with_prefix_sql += ",\n    " + rank_implementation + " rank"
++        if include_snippet:
++            columns_with_prefix_sql += (
++                f",\n    snippet({fts_table_quoted}, -1, '[', ']', '…', 10) snippet"
++            )
+         limit_offset = ""
+         if limit is not None:
+             limit_offset += f" limit {limit}"
+@@ -4104,6 +4110,7 @@ class Table(Queryable):
+         where_args: Iterable | dict | None = None,
+         include_rank: bool = False,
+         quote: bool = False,
++        include_snippet: bool = False,
+     ) -> Generator[dict, None, None]:
+         """
+         Execute a search against this table using SQLite full-text search, returning a sequence of
+@@ -4118,6 +4125,7 @@ class Table(Queryable):
+         :param where_args: Arguments to use for :param placeholders in the extra WHERE clause
+         :param include_rank: Select the search rank column in the final query
+         :param quote: Apply quoting to disable any special characters in the search query
++        :param include_snippet: Include a snippet showing matching text
+ 
+         See :ref:`python_api_fts_search`.
+         """
+@@ -4137,6 +4145,7 @@ class Table(Queryable):
+                 offset=offset,
+                 where=where,
+                 include_rank=include_rank,
++                include_snippet=include_snippet,
+             ),
+             args,
+         )

@@ -1,0 +1,105 @@
+diff --git a/src/basic_memory/cli/commands/tool.py b/src/basic_memory/cli/commands/tool.py
+index 2cf4875..f64780b 100644
+--- a/src/basic_memory/cli/commands/tool.py
++++ b/src/basic_memory/cli/commands/tool.py
+@@ -25,7 +25,7 @@ from basic_memory.mcp.tools import search_notes as mcp_search
+ from basic_memory.mcp.tools import write_note as mcp_write_note
+ from basic_memory.schemas.base import TimeFrame
+ from basic_memory.schemas.memory import MemoryUrl
+-from basic_memory.schemas.search import SearchItemType
++from basic_memory.schemas.search import SearchItemType, SearchResponse
+ 
+ tool_app = typer.Typer()
+ app.add_typer(tool_app, name="tool", help="Access to MCP tools via CLI")
+@@ -229,6 +229,29 @@ def recent_activity(
+         raise
+ 
+ 
++def _print_plain_results(results, query: str) -> None:
++    """Print search results as a compact list: title, type, permalink, and a content snippet."""
++    if not isinstance(results, SearchResponse):
++        # the tool returns an error/help string when the search itself fails
++        typer.echo(str(results))
++        return
++
++    if not results.results:
++        typer.echo(f"No results for '{query}'.")
++        return
++
++    typer.echo(f"Page {results.current_page} - {len(results.results)} result(s) for '{query}'\n")
++    for i, item in enumerate(results.results, 1):
++        typer.echo(f"{i}. {item.title}  [{item.type.value}, score {item.score:.2f}]")
++        typer.echo(f"   memory://{item.permalink}" if item.permalink else f"   {item.file_path}")
++        if item.content:
++            snippet = " ".join(item.content.split())
++            if len(snippet) > 160:
++                snippet = snippet[:157] + "..."
++            typer.echo(f"   {snippet}")
++        typer.echo("")
++
++
+ @tool_app.command("search-notes")
+ def search_notes(
+     query: str,
+@@ -244,6 +267,10 @@ def search_notes(
+         Optional[str],
+         typer.Option("--after_date", help="Search results after date, eg. '2d', '1 week'"),
+     ] = None,
++    plain: Annotated[
++        bool,
++        typer.Option("--plain", help="Print a compact, human-readable list instead of JSON"),
++    ] = False,
+     page: int = 1,
+     page_size: int = 10,
+ ):
+@@ -274,10 +301,12 @@ def search_notes(
+             raise typer.Exit(1)
+ 
+         # set search type
+-        search_type = ("permalink" if permalink else None,)
+-        search_type = ("permalink_match" if permalink and "*" in query else None,)
+-        search_type = ("title" if title else None,)
+-        search_type = "text" if search_type is None else search_type
++        if title:
++            search_type = "title"
++        elif permalink:
++            search_type = "permalink_match" if "*" in query else "permalink"
++        else:
++            search_type = "text"
+ 
+         results = asyncio.run(
+             mcp_search.fn(
+@@ -289,6 +318,10 @@ def search_notes(
+                 page_size=page_size,
+             )
+         )
++        if plain:
++            _print_plain_results(results, query)
++            return
++
+         # Use json module for more controlled serialization
+         import json
+ 
+diff --git a/tests/cli/test_cli_tools.py b/tests/cli/test_cli_tools.py
+index f59b159..1b33580 100644
+--- a/tests/cli/test_cli_tools.py
++++ b/tests/cli/test_cli_tools.py
+@@ -490,3 +490,18 @@ def test_ensure_migrations_handles_errors(mock_initialize_database, project_conf
+     ensure_initialization(project_config)
+ 
+     # We're just making sure it doesn't crash by calling it
++
++
++def test_search_title(cli_env, setup_test_note):
++    """Title search should only match on titles."""
++    result = runner.invoke(tool_app, ["search-notes", "Test Note", "--title"])
++    assert result.exit_code == 0
++    assert len(json.loads(result.stdout)["results"]) > 0
++
++
++def test_search_plain(cli_env, setup_test_note):
++    """--plain prints a readable list rather than JSON."""
++    result = runner.invoke(tool_app, ["search-notes", "test observation", "--plain"])
++    assert result.exit_code == 0
++    assert "memory://" in result.stdout
++    assert "result(s) for 'test observation'" in result.stdout

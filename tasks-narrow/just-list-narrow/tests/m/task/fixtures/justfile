@@ -1,0 +1,46 @@
+# settings and variables
+set dotenv-load := false
+
+version := "1.4.2"
+target := "staging"
+image := "registry.example.com/app:" + version
+
+alias b := build
+alias t := test
+
+# list what can be done
+default:
+    @just --list
+
+# compile the application
+[group('dev')]
+build mode="debug":
+    echo "building in {{mode}} mode"
+
+# run the unit tests
+[group('dev')]
+test filter="": build
+    echo "testing {{filter}}"
+
+# check formatting and lints
+[group('dev')]
+lint:
+    echo "linting"
+
+# build the container image
+[group('release')]
+package: build test
+    echo "packaging {{image}}"
+
+# push the image and roll out
+[group('release')]
+[confirm("really deploy?")]
+deploy env=target: package
+    echo "deploying {{image}} to {{env}}"
+
+# remove build output
+clean:
+    echo "cleaning"
+
+_helper:
+    echo "internal"

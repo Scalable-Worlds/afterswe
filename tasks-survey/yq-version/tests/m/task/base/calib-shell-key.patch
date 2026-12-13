@@ -1,0 +1,91 @@
+diff --git a/cmd/root.go b/cmd/root.go
+index 268ff16..7a669da 100644
+--- a/cmd/root.go
++++ b/cmd/root.go
+@@ -168,6 +168,11 @@ yq -P -oy sample.json
+ 	rootCmd.PersistentFlags().StringVar(&yqlib.ConfiguredPropertiesPreferences.KeyValueSeparator, "properties-separator", yqlib.ConfiguredPropertiesPreferences.KeyValueSeparator, "separator to use between keys and values")
+ 	rootCmd.PersistentFlags().BoolVar(&yqlib.ConfiguredPropertiesPreferences.UseArrayBrackets, "properties-array-brackets", yqlib.ConfiguredPropertiesPreferences.UseArrayBrackets, "use [x] in array paths (e.g. for SpringBoot)")
+ 
++	rootCmd.PersistentFlags().StringVar(&yqlib.ConfiguredShellVariablesPreferences.KeySeparator, "shell-key-separator", yqlib.ConfiguredShellVariablesPreferences.KeySeparator, "separator for shell variable key paths")
++	if err = rootCmd.RegisterFlagCompletionFunc("shell-key-separator", cobra.NoFileCompletions); err != nil {
++		panic(err)
++	}
++
+ 	rootCmd.PersistentFlags().BoolVar(&yqlib.StringInterpolationEnabled, "string-interpolation", yqlib.StringInterpolationEnabled, "Toggles strings interpolation of \\(exp)")
+ 
+ 	rootCmd.PersistentFlags().BoolVarP(&nullInput, "null-input", "n", false, "Don't read input, simply evaluate the expression given. Useful for creating docs from scratch.")
+diff --git a/pkg/yqlib/encoder_shellvariables.go b/pkg/yqlib/encoder_shellvariables.go
+index be54efc..3923670 100644
+--- a/pkg/yqlib/encoder_shellvariables.go
++++ b/pkg/yqlib/encoder_shellvariables.go
+@@ -12,10 +12,13 @@ import (
+ )
+ 
+ type shellVariablesEncoder struct {
++	prefs ShellVariablesPreferences
+ }
+ 
+ func NewShellVariablesEncoder() Encoder {
+-	return &shellVariablesEncoder{}
++	return &shellVariablesEncoder{
++		prefs: ConfiguredShellVariablesPreferences,
++	}
+ }
+ 
+ func (pe *shellVariablesEncoder) CanHandleAliases() bool {
+@@ -58,7 +61,7 @@ func (pe *shellVariablesEncoder) doEncode(w *io.Writer, node *CandidateNode, pat
+ 		return err
+ 	case SequenceNode:
+ 		for index, child := range node.Content {
+-			err := pe.doEncode(w, child, appendPath(path, index))
++			err := pe.doEncode(w, child, pe.appendPath(path, index))
+ 			if err != nil {
+ 				return err
+ 			}
+@@ -68,7 +71,7 @@ func (pe *shellVariablesEncoder) doEncode(w *io.Writer, node *CandidateNode, pat
+ 		for index := 0; index < len(node.Content); index = index + 2 {
+ 			key := node.Content[index]
+ 			value := node.Content[index+1]
+-			err := pe.doEncode(w, value, appendPath(path, key.Value))
++			err := pe.doEncode(w, value, pe.appendPath(path, key.Value))
+ 			if err != nil {
+ 				return err
+ 			}
+@@ -81,7 +84,7 @@ func (pe *shellVariablesEncoder) doEncode(w *io.Writer, node *CandidateNode, pat
+ 	}
+ }
+ 
+-func appendPath(cookedPath string, rawKey interface{}) string {
++func (pe *shellVariablesEncoder) appendPath(cookedPath string, rawKey interface{}) string {
+ 
+ 	// Shell variable names must match
+ 	//    [a-zA-Z_]+[a-zA-Z0-9_]*
+@@ -126,7 +129,7 @@ func appendPath(cookedPath string, rawKey interface{}) string {
+ 		}
+ 		return key
+ 	}
+-	return cookedPath + "_" + key
++	return cookedPath + pe.prefs.KeySeparator + key
+ }
+ 
+ func quoteValue(value string) string {
+diff --git a/pkg/yqlib/shellvariables.go b/pkg/yqlib/shellvariables.go
+new file mode 100644
+index 0000000..634fc6f
+--- /dev/null
++++ b/pkg/yqlib/shellvariables.go
+@@ -0,0 +1,14 @@
++package yqlib
++
++type ShellVariablesPreferences struct {
++	KeySeparator string
++}
++
++func NewDefaultShellVariablesPreferences() ShellVariablesPreferences {
++	return ShellVariablesPreferences{
++		KeySeparator: "_",
++	}
++}
++
++var ConfiguredShellVariablesPreferences = NewDefaultShellVariablesPreferences()
++

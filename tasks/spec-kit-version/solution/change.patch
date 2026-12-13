@@ -1,0 +1,75 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 741ce5d..8730140 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,12 @@ Recent changes to the Specify CLI and templates are documented here.
+ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+ 
++## [0.1.7] - 2026-12-08
++
++### Changed
++
++- **`specify version` shows more diagnostic detail**: output now includes the install path of the CLI package, the `specify` executable resolved on PATH, the Python interpreter path, detailed platform string, git version, and which agent CLIs were detected on PATH. These are the details maintainers typically ask for in bug reports.
++
+ ## [0.1.6] - 2026-02-23
+ 
+ ### Fixed
+diff --git a/pyproject.toml b/pyproject.toml
+index 5f6a2eb..ff327ea 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -1,6 +1,6 @@
+ [project]
+ name = "specify-cli"
+-version = "0.1.6"
++version = "0.1.7"
+ description = "Specify CLI, part of GitHub Spec Kit. A tool to bootstrap your projects for Spec-Driven Development (SDD)."
+ requires-python = ">=3.11"
+ dependencies = [
+diff --git a/src/specify_cli/__init__.py b/src/specify_cli/__init__.py
+index 5651ac7..a4145df 100644
+--- a/src/specify_cli/__init__.py
++++ b/src/specify_cli/__init__.py
+@@ -1691,14 +1691,41 @@ def version():
+     info_table.add_column("Key", style="cyan", justify="right")
+     info_table.add_column("Value", style="white")
+ 
++    # Git version (commonly needed for diagnosing init/git failures)
++    git_version = "not found"
++    if shutil.which("git"):
++        try:
++            git_result = subprocess.run(
++                ["git", "--version"], capture_output=True, text=True, timeout=5
++            )
++            if git_result.returncode == 0:
++                git_version = git_result.stdout.strip().removeprefix("git version ").strip()
++        except Exception:
++            git_version = "unknown"
++
++    # Agent CLIs found on PATH (keys in AGENT_CONFIG are executable names)
++    agent_clis = [
++        key for key, cfg in AGENT_CONFIG.items()
++        if cfg.get("requires_cli") and shutil.which(key)
++    ]
++
++    specify_exe = shutil.which("specify") or "not on PATH"
++
+     info_table.add_row("CLI Version", cli_version)
+     info_table.add_row("Template Version", template_version)
+     info_table.add_row("Released", release_date)
++    info_table.add_row("Install Path", str(Path(__file__).resolve().parent))
++    info_table.add_row("Executable", specify_exe)
+     info_table.add_row("", "")
+     info_table.add_row("Python", platform.python_version())
++    info_table.add_row("Python Path", sys.executable)
+     info_table.add_row("Platform", platform.system())
+     info_table.add_row("Architecture", platform.machine())
+     info_table.add_row("OS Version", platform.version())
++    info_table.add_row("Platform Detail", platform.platform())
++    info_table.add_row("", "")
++    info_table.add_row("Git", git_version)
++    info_table.add_row("Agent CLIs", ", ".join(agent_clis) if agent_clis else "none detected")
+ 
+     panel = Panel(
+         info_table,

@@ -1,0 +1,7 @@
+{
+ "task": "beads-blocked",
+ "project": "beads",
+ "command": "blocked",
+ "request": "open",
+ "k": 1
+}

@@ -1,0 +1,7 @@
+{
+ "task": "conan-profile-narrow",
+ "project": "conan",
+ "command": "profile",
+ "request": "narrow",
+ "k": 1
+}

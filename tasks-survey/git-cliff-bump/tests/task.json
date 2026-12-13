@@ -1,0 +1,7 @@
+{
+ "task": "git-cliff-bump",
+ "project": "git-cliff",
+ "command": "bump",
+ "request": "open",
+ "k": 1
+}

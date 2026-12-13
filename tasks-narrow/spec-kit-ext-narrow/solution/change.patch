@@ -1,0 +1,56 @@
+diff --git a/extensions/EXTENSION-DEVELOPMENT-GUIDE.md b/extensions/EXTENSION-DEVELOPMENT-GUIDE.md
+index f86beb6..d6dcf3e 100644
+--- a/extensions/EXTENSION-DEVELOPMENT-GUIDE.md
++++ b/extensions/EXTENSION-DEVELOPMENT-GUIDE.md
+@@ -115,7 +115,7 @@ specify extension add --dev /path/to/my-extension
+ specify extension list
+ 
+ # Should show:
+-#  ✓ My Extension (v1.0.0)
++#  ✓ My Extension (id: my-extension) (v1.0.0)
+ #     My custom extension
+ #     Commands: 1 | Hooks: 1 | Status: Enabled
+ ```
+diff --git a/extensions/EXTENSION-USER-GUIDE.md b/extensions/EXTENSION-USER-GUIDE.md
+index f5b5bef..dd455dc 100644
+--- a/extensions/EXTENSION-USER-GUIDE.md
++++ b/extensions/EXTENSION-USER-GUIDE.md
+@@ -260,7 +260,7 @@ Output:
+ ```text
+ Installed Extensions:
+ 
+-  ✓ Jira Integration (v1.0.0)
++  ✓ Jira Integration (id: jira) (v1.0.0)
+      Create Jira Epics, Stories, and Issues from spec-kit artifacts
+      Commands: 3 | Hooks: 1 | Status: Enabled
+ ```
+diff --git a/extensions/RFC-EXTENSION-SYSTEM.md b/extensions/RFC-EXTENSION-SYSTEM.md
+index 248e627..e9e09df 100644
+--- a/extensions/RFC-EXTENSION-SYSTEM.md
++++ b/extensions/RFC-EXTENSION-SYSTEM.md
+@@ -1021,10 +1021,10 @@ List installed extensions in current project.
+ $ specify extension list
+ 
+ Installed Extensions:
+-  ✓ jira (v1.0.0) - Jira Integration
++  ✓ Jira Integration (id: jira) (v1.0.0)
+     Commands: 3 | Hooks: 2 | Status: Enabled
+ 
+-  ✓ linear (v0.9.0) - Linear Integration
++  ✓ Linear Integration (id: linear) (v0.9.0)
+     Commands: 1 | Hooks: 1 | Status: Enabled
+ ```
+ 
+diff --git a/src/specify_cli/__init__.py b/src/specify_cli/__init__.py
+index 5651ac7..609f21b 100644
+--- a/src/specify_cli/__init__.py
++++ b/src/specify_cli/__init__.py
+@@ -1775,7 +1775,7 @@ def extension_list(
+             status_icon = "✓" if ext["enabled"] else "✗"
+             status_color = "green" if ext["enabled"] else "red"
+ 
+-            console.print(f"  [{status_color}]{status_icon}[/{status_color}] [bold]{ext['name']}[/bold] (v{ext['version']})")
++            console.print(f"  [{status_color}]{status_icon}[/{status_color}] [bold]{ext['name']}[/bold] [dim](id: {ext['id']})[/dim] (v{ext['version']})")
+             console.print(f"     {ext['description']}")
+             console.print(f"     Commands: {ext['command_count']} | Hooks: {ext['hook_count']} | Status: {'Enabled' if ext['enabled'] else 'Disabled'}")
+             console.print()

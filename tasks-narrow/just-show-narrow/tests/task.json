@@ -1,0 +1,7 @@
+{
+ "task": "just-show-narrow",
+ "project": "just",
+ "command": "show",
+ "request": "narrow",
+ "k": 1
+}

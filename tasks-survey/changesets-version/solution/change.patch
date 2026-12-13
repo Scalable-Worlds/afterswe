@@ -1,0 +1,166 @@
+diff --git a/docs/guide/cli.md b/docs/guide/cli.md
+index 98df3a6..03a64f4 100644
+--- a/docs/guide/cli.md
++++ b/docs/guide/cli.md
+@@ -54,6 +54,10 @@ $ git commit -m "Version packages"
+ 
+ :::
+ 
++### Previewing a version
++
++Run `changeset version --dry-run` to preview the calculated package versions and included changesets without changing files or creating a commit. It accepts the same `--ignore`, `--snapshot`, and `--snapshot-prerelease-template` options as `version`. The preview shows the release plan; it does not generate changelog contents or list every file that will change. Snapshot versions can differ on a later run because they may include the current time.
++
+ ### Ignoring packages
+ 
+ The `--ignore` flag allows you to skip packages from being published. This allows you to run partial publishes of the repository. This extends the [`ignore`](./config.md#ignore) option with the same safety rails:
+diff --git a/packages/cli/src/cli.ts b/packages/cli/src/cli.ts
+index 6353f27..53041ce 100644
+--- a/packages/cli/src/cli.ts
++++ b/packages/cli/src/cli.ts
+@@ -104,6 +104,7 @@ cli
+   .command("version", "Version packages and create changelogs")
+   .example("  $ changeset version")
+   .example("  $ changeset version --snapshot 'pr#123'")
++  .option("--dry-run", "Preview package versions without changing files")
+   .option("--ignore <pkg>", "Packages to ignore")
+   .option("--snapshot [name]", "Create a snapshot prerelease")
+   .option(
+diff --git a/packages/cli/src/commands/version/index.ts b/packages/cli/src/commands/version/index.ts
+index 9b5b906..adbd2b8 100644
+--- a/packages/cli/src/commands/version/index.ts
++++ b/packages/cli/src/commands/version/index.ts
+@@ -21,6 +21,7 @@ export interface VersionOptions {
+   cwd?: string;
+   ignore?: string[];
+   snapshot?: string | boolean;
++  dryRun?: boolean;
+   snapshotPrereleaseTemplate?: string;
+ }
+ 
+@@ -64,10 +65,20 @@ export async function version(options: VersionOptions) {
+     throw new ExitError(1);
+   }
+ 
+-  const [changesets, preState] = await Promise.all([
+-    readChangesets(cwd),
+-    readPreState(cwd),
+-  ]);
++  const preState = await readPreState(cwd, { migrate: !options.dryRun });
++  let changesets = await readChangesets(cwd);
++  // Simulate the legacy prerelease migration without modifying files.
++  if (options.dryRun && preState) {
++    const legacyIds = new Set(
++      (preState as typeof preState & { changesets?: string[] }).changesets ??
++        [],
++    );
++    changesets = changesets.map((changeset) =>
++      legacyIds.has(changeset.id)
++        ? { ...changeset, id: `pre/${changeset.id}` }
++        : changeset,
++    );
++  }
+ 
+   if (preState?.mode === "pre") {
+     if (options.snapshot != null) {
+@@ -114,6 +125,23 @@ You can then run ${c.cyan("changeset version")} again to do a normal release.
+       : undefined,
+   );
+ 
++  if (options.dryRun) {
++    log.info(
++      [
++        "Version preview (no files changed):",
++        ...releasePlan.releases.map(
++          (release) =>
++            `  ${release.name}: ${release.oldVersion} → ${release.newVersion} (${release.type})`,
++        ),
++        ...(releasePlan.releases.length === 0
++          ? ["  No packages to version."]
++          : []),
++        `Changesets included: ${releasePlan.changesets.map((changeset) => changeset.id).join(", ") || "none"}`,
++      ].join("\n"),
++    );
++    return;
++  }
++
+   const contextDir = path.dirname(fileURLToPath(import.meta.url));
+ 
+   const [...touchedFiles] = await applyReleasePlan(
+diff --git a/packages/cli/src/commands/version/version.test.ts b/packages/cli/src/commands/version/version.test.ts
+index 831043a..5935232 100644
+--- a/packages/cli/src/commands/version/version.test.ts
++++ b/packages/cli/src/commands/version/version.test.ts
+@@ -74,6 +74,50 @@ beforeEach(() => {
+ 
+ silenceLogsInBlock();
+ 
++describe("version dry run", () => {
++  it("previews versions without modifying files or committing, including legacy prerelease state", async () => {
++    const preState = JSON.stringify({
++      mode: "pre",
++      tag: "beta",
++      changesets: ["old"],
++    });
++    const cwd = await testdir({
++      "package.json": JSON.stringify({
++        private: true,
++        workspaces: ["packages/*"],
++      }),
++      "package-lock.json": "",
++      "packages/pkg-a/package.json": JSON.stringify({
++        name: "pkg-a",
++        version: "1.0.0",
++      }),
++      ".changeset/config.json": JSON.stringify({
++        ...modifiedDefaultConfig,
++        commit: true,
++      }),
++      ".changeset/pre.json": preState,
++      ".changeset/old.md": '---\n"pkg-a": patch\n---\n\nOld change\n',
++      ".changeset/new.md": '---\n"pkg-a": minor\n---\n\nNew change\n',
++    });
++    mockedGit.add.mockClear();
++    mockedGit.commit.mockClear();
++    await version({ cwd, dryRun: true });
++    expect(mockedLogger.info).toHaveBeenCalledWith(
++      expect.stringContaining("pkg-a: 1.0.0 → 1.1.0-beta.0 (minor)"),
++    );
++    expect(
++      await fs.readFile(path.join(cwd, ".changeset/pre.json"), "utf8"),
++    ).toBe(preState);
++    expect(await fs.readdir(path.join(cwd, ".changeset"))).toEqual(
++      expect.arrayContaining(["old.md", "new.md"]),
++    );
++    expect(await getPkgJSON("pkg-a", cwd)).toMatchObject({ version: "1.0.0" });
++    await expect(fs.access(path.join(cwd, ".changeset/pre"))).rejects.toThrow();
++    expect(mockedGit.add).not.toHaveBeenCalled();
++    expect(mockedGit.commit).not.toHaveBeenCalled();
++  });
++});
++
+ describe("running version in a simple project", () => {
+   describe("when there are no changeset commits", () => {
+     it("should warn and exit with code 1 if no changeset commits exist", async () => {
+diff --git a/packages/pre/src/index.ts b/packages/pre/src/index.ts
+index cfb7bdb..e1e4df1 100644
+--- a/packages/pre/src/index.ts
++++ b/packages/pre/src/index.ts
+@@ -14,6 +14,7 @@ async function outputFile(filePath: string, content: string) {
+ 
+ export async function readPreState(
+   rootDir: string,
++  options?: { migrate?: boolean },
+ ): Promise<PreState | undefined> {
+   const preStatePath = path.resolve(rootDir, ".changeset", "pre.json");
+   // TODO: verify that the pre state isn't broken
+@@ -35,7 +36,9 @@ export async function readPreState(
+   }
+ 
+   // Migrate from v2 to v3 pre.json file
+-  preState = preState ? await migratePreState(rootDir, preState) : undefined;
++  if (preState && options?.migrate !== false) {
++    preState = await migratePreState(rootDir, preState);
++  }
+ 
+   return preState;
+ }

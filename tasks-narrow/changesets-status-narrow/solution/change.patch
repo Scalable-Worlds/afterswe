@@ -1,0 +1,81 @@
+diff --git a/packages/cli/src/commands/status/index.ts b/packages/cli/src/commands/status/index.ts
+index 7a8b3c4..ec973b1 100644
+--- a/packages/cli/src/commands/status/index.ts
++++ b/packages/cli/src/commands/status/index.ts
+@@ -5,7 +5,7 @@ import c from "@changesets/color";
+ import { ExitError } from "@changesets/errors";
+ import { readPreState } from "@changesets/pre";
+ import { readChangesets } from "@changesets/read";
+-import type { ComprehensiveRelease } from "@changesets/types";
++import type { ComprehensiveRelease, NewChangeset } from "@changesets/types";
+ import { log } from "@clack/prompts";
+ import { getPackages } from "@manypkg/get-packages";
+ import { readConfig } from "../../utils/read-config.ts";
+@@ -60,17 +60,22 @@ If this change doesn't need a release, run ${c.cyan("changeset add --empty")}.
+ 
+   printStatus(
+     releasePlan.releases.toSorted((a, b) => a.name.localeCompare(b.name)),
++    releasePlan.changesets,
+     options?.verbose,
+   );
+ 
+   return releasePlan;
+ }
+ 
+-function printStatus(releases: ComprehensiveRelease[], verbose?: boolean) {
++function printStatus(
++  releases: ComprehensiveRelease[],
++  changesets: NewChangeset[],
++  verbose?: boolean,
++) {
+   log.info(
+     `
+ Packages to be bumped:
+-${printPackageList(releases, verbose)}
++${printPackageList(releases, changesets, verbose)}
+     `.trim(),
+   );
+ }
+@@ -81,7 +86,14 @@ const typeColors = {
+   patch: c.blue,
+ } as const;
+ 
+-function printPackageList(releases: ComprehensiveRelease[], verbose?: boolean) {
++function printPackageList(
++  releases: ComprehensiveRelease[],
++  changesets: NewChangeset[],
++  verbose?: boolean,
++) {
++  const summaries = new Map(
++    changesets.map((changeset) => [changeset.id, changeset.summary]),
++  );
+   const majors = releases.filter((r) => r.type === "major");
+   const minors = releases.filter((r) => r.type === "minor");
+   const patches = releases.filter((r) => r.type === "patch");
+@@ -98,16 +110,20 @@ function printPackageList(releases: ComprehensiveRelease[], verbose?: boolean) {
+ 
+       const lines = [`- ${typeColors[type](type)}`];
+ 
+-      releases.forEach(({ name, newVersion, changesets }) => {
++      releases.forEach(({ name, newVersion, changesets: changesetIds }) => {
+         const addedLineIndex = lines.push(`  - ${c.cyan(name)}`) - 1;
+ 
+         if (verbose) {
+           lines[addedLineIndex] += ` -> ${c.green(newVersion)}`;
+-          lines.push(
+-            ...changesets.map(
+-              (changeset) => `    - ${c.blue(`.changeset/${changeset}.md`)}`,
+-            ),
+-          );
++          for (const changeset of changesetIds) {
++            lines.push(`    - ${c.blue(`.changeset/${changeset}.md`)}`);
++            const summary = summaries.get(changeset)?.trim();
++            if (summary) {
++              lines.push(
++                ...summary.split("\n").map((line) => `      ${line}`.trimEnd()),
++              );
++            }
++          }
+         }
+       });
+ 

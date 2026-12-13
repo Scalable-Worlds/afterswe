@@ -1,0 +1,27 @@
+diff --git a/papis/commands/list.py b/papis/commands/list.py
+index 146f8863..b8f03b86 100644
+--- a/papis/commands/list.py
++++ b/papis/commands/list.py
+@@ -171,6 +171,9 @@ def list_documents(documents: Sequence[Document],
+     :return: a list of properties depending on the given flags.
+     """
+ 
++    if show_dir:
++        return [f for d in documents if (f := d.get_main_folder()) is not None]
++
+     if show_files:
+         return [f for doc in documents for f in doc.get_files()]
+ 
+@@ -201,7 +204,11 @@ def list_documents(documents: Sequence[Document],
+             for document in documents
+         ]
+ 
+-    return [f for d in documents if (f := d.get_main_folder()) is not None]
++    return [
++        f"{folder}\t{d.get('title', '')}"
++        for d in documents
++        if (folder := d.get_main_folder()) is not None
++    ]
+ 
+ 
+ run = list_documents

@@ -1,0 +1,97 @@
+diff --git a/contrib/completions/_zoxide b/contrib/completions/_zoxide
+index 2f4c9f0..95b9d1b 100644
+--- a/contrib/completions/_zoxide
++++ b/contrib/completions/_zoxide
+@@ -189,8 +189,8 @@ _arguments "${_arguments_options[@]}" : \
+ '--all[Show unavailable directories]' \
+ '(-l --list)-i[Use interactive selection]' \
+ '(-l --list)--interactive[Use interactive selection]' \
+-'(-i --interactive)-l[List all matching directories]' \
+-'(-i --interactive)--list[List all matching directories]' \
++'(-i --interactive)-l[List all matching directories, most recently visited first]' \
++'(-i --interactive)--list[List all matching directories, most recently visited first]' \
+ '-s[Print score with results]' \
+ '--score[Print score with results]' \
+ '-h[Print help]' \
+diff --git a/contrib/completions/_zoxide.ps1 b/contrib/completions/_zoxide.ps1
+index a76c12c..e8c538e 100644
+--- a/contrib/completions/_zoxide.ps1
++++ b/contrib/completions/_zoxide.ps1
+@@ -160,8 +160,8 @@ Register-ArgumentCompleter -Native -CommandName 'zoxide' -ScriptBlock {
+             [CompletionResult]::new('--all', '--all', [CompletionResultType]::ParameterName, 'Show unavailable directories')
+             [CompletionResult]::new('-i', '-i', [CompletionResultType]::ParameterName, 'Use interactive selection')
+             [CompletionResult]::new('--interactive', '--interactive', [CompletionResultType]::ParameterName, 'Use interactive selection')
+-            [CompletionResult]::new('-l', '-l', [CompletionResultType]::ParameterName, 'List all matching directories')
+-            [CompletionResult]::new('--list', '--list', [CompletionResultType]::ParameterName, 'List all matching directories')
++            [CompletionResult]::new('-l', '-l', [CompletionResultType]::ParameterName, 'List all matching directories, most recently visited first')
++            [CompletionResult]::new('--list', '--list', [CompletionResultType]::ParameterName, 'List all matching directories, most recently visited first')
+             [CompletionResult]::new('-s', '-s', [CompletionResultType]::ParameterName, 'Print score with results')
+             [CompletionResult]::new('--score', '--score', [CompletionResultType]::ParameterName, 'Print score with results')
+             [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+diff --git a/contrib/completions/zoxide.elv b/contrib/completions/zoxide.elv
+index 5ba33fa..2e59a4e 100644
+--- a/contrib/completions/zoxide.elv
++++ b/contrib/completions/zoxide.elv
+@@ -142,8 +142,8 @@ set edit:completion:arg-completer[zoxide] = {|@words|
+             cand --all 'Show unavailable directories'
+             cand -i 'Use interactive selection'
+             cand --interactive 'Use interactive selection'
+-            cand -l 'List all matching directories'
+-            cand --list 'List all matching directories'
++            cand -l 'List all matching directories, most recently visited first'
++            cand --list 'List all matching directories, most recently visited first'
+             cand -s 'Print score with results'
+             cand --score 'Print score with results'
+             cand -h 'Print help'
+diff --git a/contrib/completions/zoxide.fish b/contrib/completions/zoxide.fish
+index 6d7e5b2..62f9736 100644
+--- a/contrib/completions/zoxide.fish
++++ b/contrib/completions/zoxide.fish
+@@ -87,7 +87,7 @@ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -l exclude -d 'Excl
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -l base-dir -d 'Only search within this directory' -r -f -a "(__fish_complete_directories)"
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s a -l all -d 'Show unavailable directories'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s i -l interactive -d 'Use interactive selection'
+-complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s l -l list -d 'List all matching directories'
++complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s l -l list -d 'List all matching directories, most recently visited first'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s s -l score -d 'Print score with results'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s h -l help -d 'Print help'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s V -l version -d 'Print version'
+diff --git a/contrib/completions/zoxide.nu b/contrib/completions/zoxide.nu
+index 4d07049..caeb950 100644
+--- a/contrib/completions/zoxide.nu
++++ b/contrib/completions/zoxide.nu
+@@ -114,7 +114,7 @@ module completions {
+   export extern "zoxide query" [
+     --all(-a)                 # Show unavailable directories
+     --interactive(-i)         # Use interactive selection
+-    --list(-l)                # List all matching directories
++    --list(-l)                # List all matching directories, most recently visited first
+     --score(-s)               # Print score with results
+     --exclude: path           # Exclude the current directory
+     --base-dir: path          # Only search within this directory
+diff --git a/contrib/completions/zoxide.ts b/contrib/completions/zoxide.ts
+index 207da2f..0ad3e21 100644
+--- a/contrib/completions/zoxide.ts
++++ b/contrib/completions/zoxide.ts
+@@ -332,7 +332,7 @@ const completion: Fig.Spec = {
+         },
+         {
+           name: ["-l", "--list"],
+-          description: "List all matching directories",
++          description: "List all matching directories, most recently visited first",
+           exclusiveOn: [
+             "-i",
+             "--interactive",
+diff --git a/src/cmd/cmd.rs b/src/cmd/cmd.rs
+index 0de2ee5..3289e55 100644
+--- a/src/cmd/cmd.rs
++++ b/src/cmd/cmd.rs
+@@ -182,7 +182,7 @@ pub struct Query {
+     #[clap(long, short, conflicts_with = "list")]
+     pub interactive: bool,
+ 
+-    /// List all matching directories
++    /// List all matching directories, most recently visited first
+     #[clap(long, short, conflicts_with = "interactive")]
+     pub list: bool,
+ 

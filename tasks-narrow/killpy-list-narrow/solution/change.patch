@@ -1,0 +1,20 @@
+diff --git a/killpy/commands/list.py b/killpy/commands/list.py
+index a37c10f..64e5223 100644
+--- a/killpy/commands/list.py
++++ b/killpy/commands/list.py
+@@ -67,9 +67,14 @@ def _print_table(envs: list, console: Console) -> None:
+     table.add_column("Path")
+ 
+     for env in envs:
++        # Filesystem-walk detectors store the full path as ``name``; show only
++        # the project folder (the directory containing the env) in the table.
++        display_name = (
++            env.path.parent.name if env.name == str(env.path) else env.name
++        )
+         table.add_row(
+             env.type,
+-            env.name,
++            display_name,
+             env.last_modified_str,
+             env.size_human,
+             str(env.path),

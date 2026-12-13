@@ -1,0 +1,46 @@
+diff --git a/.changeset/status-versions.md b/.changeset/status-versions.md
+new file mode 100644
+index 0000000..3a008fc
+--- /dev/null
++++ b/.changeset/status-versions.md
+@@ -0,0 +1,5 @@
++---
++"@changesets/cli": minor
++---
++
++`changeset status` now always shows each package's current and next version, the number of changesets contributing to it, and marks packages that are only bumped because a dependency changed.
+diff --git a/packages/cli/src/commands/status/index.ts b/packages/cli/src/commands/status/index.ts
+index 7a8b3c4..8ddb277 100644
+--- a/packages/cli/src/commands/status/index.ts
++++ b/packages/cli/src/commands/status/index.ts
+@@ -69,7 +69,7 @@ If this change doesn't need a release, run ${c.cyan("changeset add --empty")}.
+ function printStatus(releases: ComprehensiveRelease[], verbose?: boolean) {
+   log.info(
+     `
+-Packages to be bumped:
++Packages to be bumped (${releases.length}):
+ ${printPackageList(releases, verbose)}
+     `.trim(),
+   );
+@@ -98,11 +98,19 @@ function printPackageList(releases: ComprehensiveRelease[], verbose?: boolean) {
+ 
+       const lines = [`- ${typeColors[type](type)}`];
+ 
+-      releases.forEach(({ name, newVersion, changesets }) => {
++      releases.forEach(({ name, oldVersion, newVersion, changesets }) => {
+         const addedLineIndex = lines.push(`  - ${c.cyan(name)}`) - 1;
+ 
++        lines[addedLineIndex] +=
++          ` ${oldVersion} -> ${c.green(String(newVersion))}`;
++        if (changesets.length === 0) {
++          lines[addedLineIndex] += c.yellow(" (dependent update)");
++        } else if (!verbose) {
++          lines[addedLineIndex] +=
++            ` (${changesets.length} changeset${changesets.length === 1 ? "" : "s"})`;
++        }
++
+         if (verbose) {
+-          lines[addedLineIndex] += ` -> ${c.green(newVersion)}`;
+           lines.push(
+             ...changesets.map(
+               (changeset) => `    - ${c.blue(`.changeset/${changeset}.md`)}`,

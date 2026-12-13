@@ -1,0 +1,7 @@
+{
+ "task": "watson-report-narrow",
+ "project": "watson",
+ "command": "report",
+ "request": "narrow",
+ "k": 1
+}

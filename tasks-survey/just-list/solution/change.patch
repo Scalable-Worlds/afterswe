@@ -1,0 +1,185 @@
+diff --git a/README.md b/README.md
+index 4963af7..b0d5a79 100644
+--- a/README.md
++++ b/README.md
+@@ -3995,6 +3995,11 @@ Available recipes:
+     lint
+ ```
+ 
++Use `just --list --list-filter TEXT` to find recipes whose name, visible alias,
++or description contains `TEXT`, ignoring case. Combine it with `--group` to
++search a group, or with `--list-submodules` to search within submodules. Without
++`--list-submodules`, submodule entries are omitted from filtered results.
++
+ Recipes in [submodules](#modules) can be listed with `just --list PATH`, where
+ `PATH` is a space- or `::`-separated module path:
+ 
+diff --git a/src/arguments.rs b/src/arguments.rs
+index b5db30c..1fd0f2e 100644
+--- a/src/arguments.rs
++++ b/src/arguments.rs
+@@ -223,6 +223,14 @@ pub struct Arguments {
+     value_name = "NAME"
+   )]
+   pub(crate) justfile_names: Option<Vec<String>>,
++  #[arg(
++    env = "JUST_LIST_FILTER",
++    help = "Filter list by case-insensitive text in names, aliases, or descriptions",
++    long,
++    requires = "list",
++    value_name = "TEXT"
++  )]
++  pub(crate) list_filter: Option<String>,
+   #[arg(
+     default_value = Self::DEFAULT_LIST_HEADING,
+     env = "JUST_LIST_HEADING",
+diff --git a/src/config.rs b/src/config.rs
+index 8980cd7..54a8347 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -23,6 +23,7 @@ pub(crate) struct Config {
+   pub(crate) invocation_directory: Utf8PathBuf,
+   pub(crate) jobs: Option<NonZeroU64>,
+   pub(crate) justfile_names: Option<Vec<String>>,
++  pub(crate) list_filter: Option<String>,
+   pub(crate) list_heading: String,
+   pub(crate) list_prefix: String,
+   pub(crate) list_submodules: bool,
+@@ -71,6 +72,7 @@ impl Config {
+       invocation_directory: dir::current_directory()?,
+       jobs: None,
+       justfile_names: None,
++      list_filter: None,
+       list_heading: Arguments::DEFAULT_LIST_HEADING.into(),
+       list_prefix: Arguments::DEFAULT_LIST_PREFIX.into(),
+       list_submodules: false,
+@@ -333,6 +335,7 @@ impl Config {
+       invocation_directory: dir::current_directory()?,
+       jobs: arguments.jobs,
+       justfile_names: arguments.justfile_names,
++      list_filter: arguments.list_filter,
+       list_heading: arguments.list_heading,
+       list_prefix: arguments.list_prefix,
+       list_submodules: arguments.list_submodules,
+diff --git a/src/subcommand.rs b/src/subcommand.rs
+index 56e389a..8bfe1a9 100644
+--- a/src/subcommand.rs
++++ b/src/subcommand.rs
+@@ -789,12 +789,28 @@ impl Subcommand {
+     let entry_groups = {
+       let mut entry_groups = BTreeMap::<Option<String>, Vec<ListEntry>>::new();
+ 
++      let filter = config
++        .list_filter
++        .as_ref()
++        .map(|filter| filter.to_lowercase());
+       for recipe in module.public_recipes(config) {
+         let recipe_aliases = aliases
+           .get(recipe.name())
+           .map(Vec::as_slice)
+           .unwrap_or_default();
+ 
++        if let Some(filter) = &filter
++          && !recipe.name().to_lowercase().contains(filter)
++          && !recipe
++            .doc()
++            .is_some_and(|doc| doc.to_lowercase().contains(filter))
++          && !recipe_aliases
++            .iter()
++            .any(|alias| alias.to_lowercase().contains(filter))
++        {
++          continue;
++        }
++
+         let mut entries = vec![ListEntry {
+           aliases: recipe_aliases,
+           comment: recipe.doc().map(Into::into),
+@@ -827,6 +843,16 @@ impl Subcommand {
+       }
+ 
+       for alias in &cross_module_aliases {
++        if let Some(filter) = &filter
++          && !alias.name.lexeme().to_lowercase().contains(filter)
++          && !alias.target.name.lexeme().to_lowercase().contains(filter)
++          && !alias
++            .target
++            .doc()
++            .is_some_and(|doc| doc.to_lowercase().contains(filter))
++        {
++          continue;
++        }
+         entry_groups.entry(None).or_default().push(ListEntry {
+           aliases: &[],
+           comment: Some(format!("alias for `{}`", alias.target.recipe_path())),
+@@ -841,6 +867,9 @@ impl Subcommand {
+     let submodule_groups = {
+       let mut submodule_groups = BTreeMap::<Option<String>, Vec<&Justfile>>::new();
+       for submodule in module.public_modules(config) {
++        if config.list_filter.is_some() && !config.list_submodules {
++          continue;
++        }
+         let submodule_groups_list = submodule.groups();
+         if submodule_groups_list.is_empty() {
+           submodule_groups.entry(None).or_default().push(submodule);
+@@ -876,6 +905,11 @@ impl Subcommand {
+       ordered_groups.insert(0, None);
+     }
+ 
++    if config.list_filter.is_some() {
++      ordered_groups
++        .retain(|group| entry_groups.contains_key(group) || submodule_groups.contains_key(group));
++    }
++
+     let no_groups =
+       groups.is_empty() && ordered_groups.len() == 1 && ordered_groups.first() == Some(&None);
+ 
+diff --git a/tests/list.rs b/tests/list.rs
+index 6d12fca..e781a96 100644
+--- a/tests/list.rs
++++ b/tests/list.rs
+@@ -642,3 +642,45 @@ fn empty_doc_attributes_are_ignored() {
+     )
+     .success();
+ }
++
++#[test]
++fn list_filter_matches_names_aliases_and_descriptions() {
++  Test::new()
++    .justfile(
++      "
++        alias release := deploy
++
++        # Publish the application
++        deploy:
++
++        test:
++    ",
++    )
++    .args(["--list", "--list-filter", "PUBLISH"])
++    .stdout(
++      "
++        Available recipes:
++            deploy  # Publish the application [alias: release]
++    ",
++    )
++    .success();
++
++  Test::new()
++    .justfile(
++      "
++        alias release := deploy
++
++        deploy:
++
++        test:
++    ",
++    )
++    .args(["--list", "--list-filter", "RELEASE"])
++    .stdout(
++      "
++        Available recipes:
++            deploy  # [alias: release]
++    ",
++    )
++    .success();
++}

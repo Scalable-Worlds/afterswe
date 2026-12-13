@@ -1,0 +1,98 @@
+diff --git a/assets/chezmoi.io/docs/reference/commands/verify.md b/assets/chezmoi.io/docs/reference/commands/verify.md
+index a9ac21de..16f6a2fb 100644
+--- a/assets/chezmoi.io/docs/reference/commands/verify.md
++++ b/assets/chezmoi.io/docs/reference/commands/verify.md
+@@ -1,8 +1,9 @@
+ # `verify` [*target*...]
+ 
+ Verify that all *target*s match their target state. chezmoi exits with code 0
+-(success) if all targets match their target state, or 1 (failure) otherwise. If
+-no targets are specified then all targets are checked.
++(success) if all targets match their target state, or 2 if any target does not
++match. Other errors normally cause an exit code of 1 and an error message. If no
++targets are specified then all targets are checked.
+ 
+ ## Common flags
+ 
+diff --git a/internal/cmd/helps.gen.go b/internal/cmd/helps.gen.go
+index 2ee7129d..967fac2c 100644
+--- a/internal/cmd/helps.gen.go
++++ b/internal/cmd/helps.gen.go
+@@ -893,8 +893,9 @@ var helps = map[string]*help{
+ 	"verify": {
+ 		longHelp: "" +
+ 			"  Verify that all targets match their target state. chezmoi exits with code 0\n" +
+-			"  (success) if all targets match their target state, or 1 (failure) otherwise.\n" +
+-			"  If no targets are specified then all targets are checked.",
++			"  (success) if all targets match their target state, or 2 if any target does\n" +
++			"  not match. Other errors normally cause an exit code of 1 and an error\n" +
++			"  message. If no targets are specified then all targets are checked.",
+ 		example: "" +
+ 			"  chezmoi verify\n" +
+ 			"  chezmoi verify ~/.bashrc",
+diff --git a/internal/cmd/verifycmd.go b/internal/cmd/verifycmd.go
+index 3a9191e5..23596364 100644
+--- a/internal/cmd/verifycmd.go
++++ b/internal/cmd/verifycmd.go
+@@ -39,7 +39,7 @@ func (c *Config) newVerifyCmd() *cobra.Command {
+ }
+ 
+ func (c *Config) runVerifyCmd(cmd *cobra.Command, args []string) error {
+-	errorOnWriteSystem := chezmoi.NewErrorOnWriteSystem(c.destSystem, chezmoi.NewExitWithCodeError(1))
++	errorOnWriteSystem := chezmoi.NewErrorOnWriteSystem(c.destSystem, chezmoi.NewExitWithCodeError(2))
+ 	return c.applyArgs(cmd.Context(), errorOnWriteSystem, c.DestDirAbsPath, args, applyArgsOptions{
+ 		cmd:        cmd,
+ 		filter:     chezmoi.NewEntryTypeFilter(c.Verify.include.Bits(), c.Verify.Exclude.Bits()),
+diff --git a/internal/cmd/verifycmd_test.go b/internal/cmd/verifycmd_test.go
+index 82f55f17..f8bea299 100644
+--- a/internal/cmd/verifycmd_test.go
++++ b/internal/cmd/verifycmd_test.go
+@@ -1,6 +1,7 @@
+ package cmd
+ 
+ import (
++	"errors"
+ 	"io/fs"
+ 	"testing"
+ 
+@@ -8,6 +9,7 @@ import (
+ 	"github.com/twpayne/go-vfs/v5"
+ 	"github.com/twpayne/go-vfs/v5/vfst"
+ 
++	"chezmoi.io/chezmoi/v2/internal/chezmoi"
+ 	"chezmoi.io/chezmoi/v2/internal/chezmoitest"
+ )
+ 
+@@ -25,6 +27,16 @@ func TestVerifyCmd(t *testing.T) {
+ 				},
+ 			},
+ 		},
++		{
++			name: "different file",
++			root: map[string]any{
++				"/home/user": map[string]any{
++					".bashrc":                         "old contents\n",
++					".local/share/chezmoi/dot_bashrc": "new contents\n",
++				},
++			},
++			expectedErr: chezmoi.NewExitWithCodeError(2),
++		},
+ 		{
+ 			name: "file",
+ 			root: map[string]any{
+@@ -40,7 +52,14 @@ func TestVerifyCmd(t *testing.T) {
+ 	} {
+ 		t.Run(tc.name, func(t *testing.T) {
+ 			chezmoitest.WithTestFS(t, tc.root, func(fileSystem vfs.FS) {
+-				assert.Equal(t, tc.expectedErr, newTestConfig(t, fileSystem).execute([]string{"verify"}))
++				err := newTestConfig(t, fileSystem).execute([]string{"verify"})
++				if tc.expectedErr == nil {
++					assert.NoError(t, err)
++				} else {
++					var exitErr *chezmoi.ExitWithCodeError
++					assert.True(t, errors.As(err, &exitErr))
++					assert.Equal(t, tc.expectedErr.(*chezmoi.ExitWithCodeError).ExitCode(), exitErr.ExitCode())
++				}
+ 			})
+ 		})
+ 	}

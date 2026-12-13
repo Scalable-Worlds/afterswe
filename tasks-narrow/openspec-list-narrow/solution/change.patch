@@ -1,0 +1,21 @@
+diff --git a/src/core/list.ts b/src/core/list.ts
+index cbd8457..cdd2098 100644
+--- a/src/core/list.ts
++++ b/src/core/list.ts
+@@ -5,6 +5,7 @@ import { readFileSync, type Dirent } from 'fs';
+ import { MarkdownParser } from './parsers/markdown-parser.js';
+ import type { RootOutput } from './root-selection.js';
+ import { discoverSpecFiles } from '../utils/spec-discovery.js';
++import { formatLocalDate } from '../utils/date.js';
+ import {
+   describeNestedChange,
+   findNestedChanges,
+@@ -111,7 +112,7 @@ function formatRelativeTime(date: Date): string {
+   const diffDays = Math.floor(diffHours / 24);
+ 
+   if (diffDays > 30) {
+-    return date.toLocaleDateString();
++    return formatLocalDate(date);
+   } else if (diffDays > 0) {
+     return `${diffDays}d ago`;
+   } else if (diffHours > 0) {

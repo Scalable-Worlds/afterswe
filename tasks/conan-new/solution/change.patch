@@ -1,0 +1,103 @@
+diff --git a/conan/api/subapi/new.py b/conan/api/subapi/new.py
+index 468123718..81753cb56 100644
+--- a/conan/api/subapi/new.py
++++ b/conan/api/subapi/new.py
+@@ -15,7 +15,8 @@ class NewAPI:
+         self.conan_api = conan_api
+ 
+     @staticmethod
+-    def get_builtin_template(template_name):
++    def builtin_templates():
++        """ dict {name: {filename: content}} of all the built-in templates"""
+         from conan.internal.api.new.basic import basic_file
+         from conan.internal.api.new.alias_new import alias_file
+         from conan.internal.api.new.cmake_exe import cmake_exe_files
+@@ -49,8 +50,32 @@ class NewAPI:
+                          "alias": alias_file,
+                          "local_recipes_index": local_recipes_index_files,
+                          "qbs_lib": qbs_lib_files}
+-        template_files = new_templates.get(template_name)
+-        return template_files
++        return new_templates
++
++    @staticmethod
++    def get_builtin_template(template_name):
++        return NewAPI.builtin_templates().get(template_name)
++
++    @staticmethod
++    def template_definitions(template_files):
++        """ returns (required, optional) sorted lists of the ``-d`` definitions used by the
++        template files. Required are those without which rendering fails"""
++        from jinja2 import Environment, meta
++        env = Environment()
++        used = set()
++        for text in list(template_files) + list(template_files.values()):
++            used.update(meta.find_undeclared_variables(env.parse(text)))
++        used -= {"conan_version", "package_name", "as_name", "names"}
++
++        def renders_without(var):
++            try:
++                NewAPI.render(template_files, {n: "x" for n in used if n != var})
++                return True
++            except Exception:  # jinja UndefinedError
++                return False
++
++        required = {v for v in used if not renders_without(v)}
++        return sorted(required), sorted(used - required)
+ 
+     def get_template(self, template_folder):
+         """ Load a template from a user absolute folder
+diff --git a/conan/cli/commands/new.py b/conan/cli/commands/new.py
+index 1461eaff4..abd088aa5 100644
+--- a/conan/cli/commands/new.py
++++ b/conan/cli/commands/new.py
+@@ -14,20 +14,32 @@ def new(conan_api, parser, *args):
+     """
+     Create a new example recipe and source files from a template.
+     """
+-    parser.add_argument("template", help="Template name, "
+-                        "either a predefined built-in or a user-provided one. "
+-                        "Available built-in templates: basic, cmake_lib, cmake_exe, "
+-                        "meson_lib, meson_exe, msbuild_lib, msbuild_exe, bazel_lib, bazel_exe, "
+-                        "autotools_lib, autotools_exe, local_recipes_index. "
++    parser.add_argument("template", nargs="?",
++                        help="Template name, either a predefined built-in or a user-provided "
++                        "one. Use '--list' to see the built-in templates and their definitions. "
+                         "E.g. 'conan new cmake_lib -d name=hello -d version=0.1'. "
+                         "You can define your own templates too by inputting an absolute path "
+-                        "as your template, or a path relative to your conan home folder."
+-                        )
++                        "as your template, or a path relative to your conan home folder.")
++    parser.add_argument("-l", "--list", action="store_true",
++                        help="List the built-in templates and the definitions (-d) each one "
++                             "needs, then exit")
+     parser.add_argument("-d", "--define", action="append",
+                         help="Define a template argument as key=value, e.g., -d name=mypkg")
+     parser.add_argument("-f", "--force", action='store_true', help="Overwrite file if it already exists")
+ 
+     args = parser.parse_args(*args)
++    builtins = conan_api.new.builtin_templates()
++    if args.list:
++        out = ConanOutput()
++        out.writeln("Built-in templates (use as 'conan new <template> -d key=value ...'):")
++        for tname, tfiles in builtins.items():
++            required, optional = conan_api.new.template_definitions(tfiles)
++            req = ", ".join(required) or "-"
++            opt = ", ".join(optional) or "-"
++            out.writeln(f"  {tname:<20} required: {req}  |  optional: {opt}")
++        return
++    if not args.template:
++        raise ConanException("Specify a template, or use '--list' to see the built-in ones")
+     # Manually parsing the remainder
+     definitions = {}
+     for u in args.define or []:
+@@ -55,7 +67,8 @@ def new(conan_api, parser, *args):
+         non_template_files = {}
+ 
+     if not template_files and not non_template_files:
+-        raise ConanException("Template doesn't exist or not a folder: {}".format(args.template))
++        raise ConanException("Template doesn't exist or not a folder: {}. Built-in templates: {}"
++                             .format(args.template, ", ".join(builtins)))
+ 
+     try:
+         template_files = conan_api.new.render(template_files, definitions)

@@ -1,0 +1,46 @@
+diff --git a/src/cli.ts b/src/cli.ts
+index 3025053..2ea6843 100644
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -325,7 +325,9 @@ function formatPlainTaskListRow(task: Task, options: { includeStatus?: boolean }
+ 	const statusIndicator = options.includeStatus && task.status ? ` (${task.status})` : "";
+ 	const acceptanceCriteria = formatAcceptanceCriteriaSummarySuffix(task);
+ 	const dueDate = task.dueDate ? ` (due ${formatUtcDateForDisplay(task.dueDate)})` : "";
+-	return `  ${priorityIndicator}${typeIndicator}${task.id} - ${task.title}${statusIndicator}${acceptanceCriteria}${dueDate}`;
++	const assignees = task.assignee.length > 0 ? ` ${task.assignee.join(" ")}` : "";
++	const labels = task.labels.length > 0 ? ` labels: ${task.labels.join(", ")}` : "";
++	return `  ${priorityIndicator}${typeIndicator}${task.id} - ${task.title}${statusIndicator}${acceptanceCriteria}${dueDate}${assignees}${labels}`;
+ }
+ 
+ async function normalizeCliStatusList(core: Core, values: string[], optionName: string): Promise<string[] | null> {
+diff --git a/src/test/cli-task-list.test.ts b/src/test/cli-task-list.test.ts
+index 613bf16..12113ae 100644
+--- a/src/test/cli-task-list.test.ts
++++ b/src/test/cli-task-list.test.ts
+@@ -207,6 +207,26 @@ describe("CLI Integration", () => {
+ 			expect(out).not.toContain("Task Without Criteria (ac:");
+ 		});
+ 
++		it("should show assignees and labels on plain list rows", async () => {
++			const core = new Core(TEST_DIR);
++			await core.createTask(
++				{
++					id: "task-1",
++					title: "Tagged Task",
++					status: "To Do",
++					assignee: ["@alex"],
++					createdDate: "2025-06-08",
++					labels: ["frontend", "bug"],
++					dependencies: [],
++					rawContent: "Tagged task",
++				},
++				false,
++			);
++
++			const result = await $`bun ${CLI_PATH} task list --plain`.cwd(TEST_DIR).quiet();
++			expect(result.stdout.toString()).toContain("TASK-1 - Tagged Task @alex labels: frontend, bug");
++		});
++
+ 		it("should filter tasks by status case-insensitively", async () => {
+ 			const core = new Core(TEST_DIR);
+ 

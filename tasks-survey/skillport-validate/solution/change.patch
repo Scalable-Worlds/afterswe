@@ -1,0 +1,47 @@
+diff --git a/packages/skillport-core/src/skillport/interfaces/cli/commands/validate.py b/packages/skillport-core/src/skillport/interfaces/cli/commands/validate.py
+index 2b06b73..a3ebf24 100644
+--- a/packages/skillport-core/src/skillport/interfaces/cli/commands/validate.py
++++ b/packages/skillport-core/src/skillport/interfaces/cli/commands/validate.py
+@@ -3,6 +3,7 @@
+ from __future__ import annotations
+ 
+ from pathlib import Path
++from collections import defaultdict
+ 
+ import typer
+ from rich.panel import Panel
+@@ -190,6 +191,34 @@ def validate(
+             else:
+                 console.print(f"  [warning]⚠ (warning)[/warning] {issue['message']}")
+ 
++    # Give folder-wide runs an actionable order: fatal findings first, then
++    # repeated findings before one-off findings. Count affected skills rather
++    # than issue instances so one skill with several related errors does not
++    # dominate the list.
++    priorities: dict[tuple[str, str, str], set[str]] = defaultdict(set)
++    for result in all_results:
++        for issue in result["issues"]:
++            key = (issue["severity"], issue["field"], issue["message"])
++            priorities[key].add(str(result["id"]))
++    if priorities:
++        console.print("\n[bold]Fix first[/bold]")
++        ordered_priorities = sorted(
++            priorities.items(),
++            key=lambda item: (
++                0 if item[0][0] == "fatal" else 1,
++                -len(item[1]),
++                item[0][1],
++                item[0][2],
++            ),
++        )
++        for (severity, field, message), affected in ordered_priorities:
++            label = "error" if severity == "fatal" else "warning"
++            count = len(affected)
++            console.print(
++                f"  [{label}]{count} skill{'s' if count != 1 else ''}[/{label}] "
++                f"({field}): {message}"
++            )
++
+     # Summary panel
+     console.print()
+     summary_style = "red" if total_fatal > 0 else "yellow"

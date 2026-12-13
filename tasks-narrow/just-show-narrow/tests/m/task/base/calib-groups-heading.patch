@@ -1,0 +1,13 @@
+diff --git a/src/subcommand.rs b/src/subcommand.rs
+index 56e389a..16aa729 100644
+--- a/src/subcommand.rs
++++ b/src/subcommand.rs
+@@ -120,7 +120,7 @@ impl Subcommand {
+   }
+ 
+   fn groups(config: &Config, justfile: &Justfile) -> RunResult<'static> {
+-    println!("Recipe groups:");
++    println!("Groups:");
+     for group in justfile.public_groups(config) {
+       println!("{}{group}", config.list_prefix);
+     }

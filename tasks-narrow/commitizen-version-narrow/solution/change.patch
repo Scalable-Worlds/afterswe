@@ -1,0 +1,35 @@
+diff --git a/commitizen/commands/version.py b/commitizen/commands/version.py
+index b1c3383..9db7c64 100644
+--- a/commitizen/commands/version.py
++++ b/commitizen/commands/version.py
+@@ -54,6 +54,8 @@ class Version:
+             out.write(f"Commitizen Version: {__version__}")
+             out.write(f"Python Version: {sys.version}")
+             out.write(f"Operating System: {platform.system()}")
++            # Commit rule plugin name (`name` setting, e.g. cz_conventional_commits)
++            out.write(f"Commit Rule: {self.config.settings['name']}")
+             return
+ 
+         if self.arguments.get("verbose"):
+diff --git a/tests/commands/test_version_command.py b/tests/commands/test_version_command.py
+index 005b570..fe99822 100644
+--- a/tests/commands/test_version_command.py
++++ b/tests/commands/test_version_command.py
+@@ -71,6 +71,9 @@ def test_version_for_showing_both_versions(config, capsys):
+ 
+ 
+ def test_version_for_showing_commitizen_system_info(config, capsys):
++    # Report must include the configured commit rule name
++    config.settings["name"] = "cz_jira"
++
+     commands.Version(
+         config,
+         {"report": True},
+@@ -79,6 +82,7 @@ def test_version_for_showing_commitizen_system_info(config, capsys):
+     assert f"Commitizen Version: {__version__}" in captured.out
+     assert f"Python Version: {sys.version}" in captured.out
+     assert f"Operating System: {platform.system()}" in captured.out
++    assert "Commit Rule: cz_jira" in captured.out
+ 
+ 
+ @pytest.mark.parametrize("project", [True, False])

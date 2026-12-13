@@ -1,0 +1,306 @@
+diff --git a/crates/prek-identify/src/lib.rs b/crates/prek-identify/src/lib.rs
+index f96e2046..91a778f7 100644
+--- a/crates/prek-identify/src/lib.rs
++++ b/crates/prek-identify/src/lib.rs
+@@ -284,18 +284,57 @@ impl TagQuery {
+ /// Requested tags have the same membership as in [`tags_from_path`]. The result may also include
+ /// other tags discovered along the way. File metadata is always checked, even for an empty query.
+ pub fn tags_from_path_with(path: &Path, query: TagQuery) -> Result<TagSet, Error> {
++    explain_path_with(path, query).map(|explanation| explanation.tags)
++}
++
++/// Where each part of a file's tags came from.
++///
++/// This is useful when a `types` filter does not match a file and it is unclear which
++/// signal prek used. For example, a script with a `#!/usr/bin/env python` line only gets
++/// the `python` tag when it is also executable.
++#[derive(Debug, Clone, Default)]
++pub struct TagExplanation {
++    /// The tags, as returned by [`tags_from_path_with`].
++    pub tags: TagSet,
++    /// Whether the file has an execute bit. `None` for directories, symlinks, and sockets.
++    pub executable: Option<bool>,
++    /// Tags from the file name or extension.
++    pub name_tags: TagSet,
++    /// The command named by the shebang line. `None` if the file is not executable, has no
++    /// parsable shebang, or the query did not ask for it.
++    pub interpreter: Option<String>,
++    /// Tags from [`Self::interpreter`].
++    pub interpreter_tags: TagSet,
++    /// `Some(true)` if content detection found text, `Some(false)` for binary. `None` if the
++    /// content was not checked because the file name already determined text or binary.
++    pub text: Option<bool>,
++}
++
++/// Identify a file and record which signal produced each group of tags.
++///
++/// The returned [`TagExplanation::tags`] has the same membership as [`tags_from_path_with`].
++pub fn explain_path_with(path: &Path, query: TagQuery) -> Result<TagExplanation, Error> {
+     let metadata = fs_err::symlink_metadata(path)?;
+     if metadata.is_dir() {
+-        return Ok(tags::TAG_SET_DIRECTORY);
++        return Ok(TagExplanation {
++            tags: tags::TAG_SET_DIRECTORY,
++            ..TagExplanation::default()
++        });
+     } else if metadata.is_symlink() {
+-        return Ok(tags::TAG_SET_SYMLINK);
++        return Ok(TagExplanation {
++            tags: tags::TAG_SET_SYMLINK,
++            ..TagExplanation::default()
++        });
+     }
+     #[cfg(unix)]
+     {
+         use std::os::unix::fs::FileTypeExt;
+         let file_type = metadata.file_type();
+         if file_type.is_socket() {
+-            return Ok(tags::TAG_SET_SOCKET);
++            return Ok(TagExplanation {
++                tags: tags::TAG_SET_SOCKET,
++                ..TagExplanation::default()
++            });
+         }
+     };
+ 
+@@ -321,24 +360,37 @@ pub fn tags_from_path_with(path: &Path, query: TagQuery) -> Result<TagSet, Error
+         tags.insert(tags::TAG_NON_EXECUTABLE);
+     }
+ 
+-    let filename_tags = tags_from_filename(path);
+-    tags |= &filename_tags;
++    let name_tags = tags_from_filename(path);
++    tags |= &name_tags;
++
++    let mut explanation = TagExplanation {
++        executable: Some(executable),
++        name_tags,
++        ..TagExplanation::default()
++    };
++
+     if query.shebang && executable {
+         if let Ok(shebang) = parse_shebang(path) {
+-            let interpreter_tags = tags_from_interpreter(shebang[0].as_str());
++            let interpreter = shebang[0].clone();
++            let interpreter_tags = tags_from_interpreter(&interpreter);
+             tags |= &interpreter_tags;
++            explanation.interpreter = Some(interpreter);
++            explanation.interpreter_tags = interpreter_tags;
+         }
+     }
+ 
+     if query.text && tags.is_disjoint(&tags::TAG_SET_TEXT_OR_BINARY) {
+-        if is_text_file(path) {
++        let text = is_text_file(path);
++        if text {
+             tags.insert(tags::TAG_TEXT);
+         } else {
+             tags.insert(tags::TAG_BINARY);
+         }
++        explanation.text = Some(text);
+     }
+ 
+-    Ok(tags)
++    explanation.tags = tags;
++    Ok(explanation)
+ }
+ 
+ /// Identify tags from a filename and its extension without accessing the filesystem.
+diff --git a/crates/prek/src/cli/identify.rs b/crates/prek/src/cli/identify.rs
+index 1ee5f3f0..251291a4 100644
+--- a/crates/prek/src/cli/identify.rs
++++ b/crates/prek/src/cli/identify.rs
+@@ -3,7 +3,7 @@ use std::path::PathBuf;
+ 
+ use itertools::Itertools;
+ use owo_colors::OwoColorize;
+-use prek_identify::tags_from_path;
++use prek_identify::{TagExplanation, TagQuery, TagSet, explain_path_with};
+ use serde::Serialize;
+ 
+ use crate::cli::{ExitStatus, IdentifyOutputFormat};
+@@ -18,26 +18,30 @@ struct IdentifyEntry {
+ pub(crate) fn identify(
+     paths: &[PathBuf],
+     output_format: IdentifyOutputFormat,
++    explain: bool,
+     printer: Printer,
+ ) -> anyhow::Result<ExitStatus> {
+     let mut status = ExitStatus::Success;
+     let mut outputs = Vec::new();
+ 
+     for path in paths {
+-        match tags_from_path(path) {
+-            Ok(tags) => match output_format {
++        match explain_path_with(path, TagQuery::ALL) {
++            Ok(explanation) => match output_format {
+                 IdentifyOutputFormat::Text => {
+                     writeln!(
+                         printer.stdout_important(),
+                         "{}: {}",
+                         path.display().bold(),
+-                        tags.iter().join(", ")
++                        explanation.tags.iter().join(", ")
+                     )?;
++                    if explain {
++                        write_explanation(&explanation, printer)?;
++                    }
+                 }
+                 IdentifyOutputFormat::Json => {
+                     outputs.push(IdentifyEntry {
+                         path: path.display().to_string(),
+-                        tags: tags.iter().map(ToString::to_string).collect(),
++                        tags: explanation.tags.iter().map(ToString::to_string).collect(),
+                     });
+                 }
+             },
+@@ -61,3 +65,54 @@ pub(crate) fn identify(
+ 
+     Ok(status)
+ }
++
++/// Print the source of each tag group, indented under the file's tag line.
++fn write_explanation(explanation: &TagExplanation, printer: Printer) -> anyhow::Result<()> {
++    let Some(executable) = explanation.executable else {
++        return Ok(());
++    };
++    let mut out = printer.stdout_important();
++
++    let mode = if executable {
++        "executable"
++    } else {
++        "non-executable"
++    };
++    writeln!(out, "  {}: {mode}", "mode".cyan())?;
++    writeln!(
++        out,
++        "  {}: {}",
++        "name".cyan(),
++        join_tags(&explanation.name_tags)
++    )?;
++
++    // The shebang is only read for executable files, so a script without the execute bit
++    // gets no interpreter tags even when its first line names one.
++    let shebang = if !executable {
++        "ignored because the file is not executable".to_string()
++    } else if let Some(interpreter) = &explanation.interpreter {
++        format!(
++            "{interpreter} -> {}",
++            join_tags(&explanation.interpreter_tags)
++        )
++    } else {
++        "none".to_string()
++    };
++    writeln!(out, "  {}: {shebang}", "shebang".cyan())?;
++
++    let content = match explanation.text {
++        Some(true) => "text (checked)",
++        Some(false) => "binary (checked)",
++        None => "from name",
++    };
++    writeln!(out, "  {}: {content}", "content".cyan())?;
++    Ok(())
++}
++
++fn join_tags(tags: &TagSet) -> String {
++    if tags.is_empty() {
++        "none".to_string()
++    } else {
++        tags.iter().join(", ")
++    }
++}
+diff --git a/crates/prek/src/cli/mod.rs b/crates/prek/src/cli/mod.rs
+index 5b8ae9d0..1dbe4639 100644
+--- a/crates/prek/src/cli/mod.rs
++++ b/crates/prek/src/cli/mod.rs
+@@ -920,6 +920,11 @@ pub(crate) struct IdentifyArgs {
+     /// The output format.
+     #[arg(long, value_enum, default_value_t = IdentifyOutputFormat::Text)]
+     pub(crate) output_format: IdentifyOutputFormat,
++    /// Show which file name, shebang, or content check produced each tag.
++    ///
++    /// Only applies to the text output format.
++    #[arg(long)]
++    pub(crate) explain: bool,
+ }
+ 
+ #[derive(Debug, Args)]
+diff --git a/crates/prek/src/main.rs b/crates/prek/src/main.rs
+index 73835c9a..ed776946 100644
+--- a/crates/prek/src/main.rs
++++ b/crates/prek/src/main.rs
+@@ -399,7 +399,9 @@ async fn run(cli: Cli) -> Result<ExitStatus> {
+             .await
+         }
+         Command::Util(UtilNamespace { command }) => match command {
+-            UtilCommand::Identify(args) => cli::identify(&args.paths, args.output_format, printer),
++            UtilCommand::Identify(args) => {
++                cli::identify(&args.paths, args.output_format, args.explain, printer)
++            }
+             UtilCommand::ListBuiltins(args) => cli::list_builtins(args.output_format, printer),
+             UtilCommand::InitTemplateDir(args) => {
+                 cli::init_template_dir(
+diff --git a/crates/prek/tests/identify.rs b/crates/prek/tests/identify.rs
+index 0b9cbde8..feb26e48 100644
+--- a/crates/prek/tests/identify.rs
++++ b/crates/prek/tests/identify.rs
+@@ -70,3 +70,31 @@ fn identify_json_with_missing_paths() {
+     error: missing.py: failed to query raw metadata `missing.py`: No such file or directory (os error 2)
+     "#);
+ }
++
++/// Verify that `--explain` shows why a non-executable script does not get interpreter tags.
++#[cfg(unix)]
++#[test]
++fn identify_explain_shows_tag_sources() {
++    let context = TestEnv::new().with_file("script", "#!/usr/bin/env python3\nprint('hi')\n");
++
++    cmd_snapshot!(context,
++        context
++            .command()
++            .arg("util")
++            .arg("identify")
++            .arg("--explain")
++            .arg("script"),
++        @"
++    success: true
++    exit_code: 0
++    ----- stdout -----
++    script: file, non-executable, text
++      mode: non-executable
++      name: none
++      shebang: ignored because the file is not executable
++      content: text (checked)
++
++    ----- stderr -----
++    "
++    );
++}
+diff --git a/docs/debugging.md b/docs/debugging.md
+index c0612808..fd65e381 100644
+--- a/docs/debugging.md
++++ b/docs/debugging.md
+@@ -43,6 +43,10 @@ Check `files`, `exclude`, `types`, `types_or`, `exclude_types`, `stages`, and an
+ prek util identify path/to/file
+ ```
+ 
++Add `--explain` to see where each tag came from. A shebang only contributes
++interpreter tags when the file is executable, so a script without the execute bit
++will not match a `types: [python]` filter even if its first line is `#!/usr/bin/env python`.
++
+ In a workspace, use `prek list` to confirm the project and use a
+ [project-qualified selector](reference/workspace.md#selectors) when hook
+ IDs are repeated.
+diff --git a/docs/reference/cli.md b/docs/reference/cli.md
+index 84256262..1eab381d 100644
+--- a/docs/reference/cli.md
++++ b/docs/reference/cli.md
+@@ -997,6 +997,8 @@ prek util identify [OPTIONS] [PATH]...
+ <li><code>always</code>:  Enables colored output regardless of the detected environment</li>
+ <li><code>never</code>:  Disables colored output</li>
+ </ul></dd><dt id="prek-util-identify--config"><a href="#prek-util-identify--config"><code>--config</code></a>, <code>-c</code> <i>config</i></dt><dd><p>Path to alternate config file</p>
++</dd><dt id="prek-util-identify--explain"><a href="#prek-util-identify--explain"><code>--explain</code></a></dt><dd><p>Show which file name, shebang, or content check produced each tag.</p>
++<p>Only applies to the text output format.</p>
+ </dd><dt id="prek-util-identify--help"><a href="#prek-util-identify--help"><code>--help</code></a>, <code>-h</code></dt><dd><p>Display the concise help for this command</p>
+ </dd><dt id="prek-util-identify--log-file"><a href="#prek-util-identify--log-file"><code>--log-file</code></a> <i>log-file</i></dt><dd><p>Write trace logs to the specified file. If not specified, trace logs will be written to <code>$PREK_HOME/prek.log</code></p>
+ </dd><dt id="prek-util-identify--no-progress"><a href="#prek-util-identify--no-progress"><code>--no-progress</code></a></dt><dd><p>Hide all progress outputs.</p>

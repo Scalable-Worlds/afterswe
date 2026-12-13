@@ -1,0 +1,7 @@
+{
+ "task": "changesets-status",
+ "project": "changesets",
+ "command": "status",
+ "request": "open",
+ "k": 1
+}

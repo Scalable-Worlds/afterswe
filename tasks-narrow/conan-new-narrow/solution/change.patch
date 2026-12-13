@@ -1,0 +1,47 @@
+diff --git a/conan/api/subapi/new.py b/conan/api/subapi/new.py
+index 468123718..74b9729bd 100644
+--- a/conan/api/subapi/new.py
++++ b/conan/api/subapi/new.py
+@@ -15,7 +15,7 @@ class NewAPI:
+         self.conan_api = conan_api
+ 
+     @staticmethod
+-    def get_builtin_template(template_name):
++    def _builtin_templates():
+         from conan.internal.api.new.basic import basic_file
+         from conan.internal.api.new.alias_new import alias_file
+         from conan.internal.api.new.cmake_exe import cmake_exe_files
+@@ -49,8 +49,16 @@ class NewAPI:
+                          "alias": alias_file,
+                          "local_recipes_index": local_recipes_index_files,
+                          "qbs_lib": qbs_lib_files}
+-        template_files = new_templates.get(template_name)
+-        return template_files
++        return new_templates
++
++    @staticmethod
++    def get_builtin_template(template_name):
++        return NewAPI._builtin_templates().get(template_name)
++
++    @staticmethod
++    def list_builtin_templates():
++        """ Names of the built-in templates """
++        return list(NewAPI._builtin_templates())
+ 
+     def get_template(self, template_folder):
+         """ Load a template from a user absolute folder
+diff --git a/conan/cli/commands/new.py b/conan/cli/commands/new.py
+index 1461eaff4..83ed49ba7 100644
+--- a/conan/cli/commands/new.py
++++ b/conan/cli/commands/new.py
+@@ -55,7 +55,9 @@ def new(conan_api, parser, *args):
+         non_template_files = {}
+ 
+     if not template_files and not non_template_files:
+-        raise ConanException("Template doesn't exist or not a folder: {}".format(args.template))
++        builtins = ", ".join(conan_api.new.list_builtin_templates())
++        raise ConanException("Template doesn't exist or not a folder: {}\n"
++                             "Built-in templates: {}".format(args.template, builtins))
+ 
+     try:
+         template_files = conan_api.new.render(template_files, definitions)

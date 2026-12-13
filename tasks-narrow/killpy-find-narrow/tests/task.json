@@ -1,0 +1,7 @@
+{
+ "task": "killpy-find-narrow",
+ "project": "killpy",
+ "command": "find",
+ "request": "narrow",
+ "k": 1
+}

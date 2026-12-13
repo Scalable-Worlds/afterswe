@@ -1,0 +1,7 @@
+{
+ "task": "kanban-tui-info",
+ "project": "kanban-tui",
+ "command": "info",
+ "request": "open",
+ "k": 1
+}

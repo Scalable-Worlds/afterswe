@@ -1,0 +1,7 @@
+{
+ "task": "commitizen-version-narrow",
+ "project": "commitizen",
+ "command": "version",
+ "request": "narrow",
+ "k": 1
+}

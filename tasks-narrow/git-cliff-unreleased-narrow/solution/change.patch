@@ -1,0 +1,48 @@
+diff --git a/git-cliff-core/src/changelog.rs b/git-cliff-core/src/changelog.rs
+index 472670c..7cf7cea 100644
+--- a/git-cliff-core/src/changelog.rs
++++ b/git-cliff-core/src/changelog.rs
+@@ -135,13 +135,12 @@ impl<'a> Changelog<'a> {
+             if count == 0 {
+                 continue;
+             }
+-            let message = format!(
+-                "{count} commit(s) were skipped due to {kind}(s) (run with `-vv` for details)",
+-            );
+             if kind.should_warn() {
+-                tracing::warn!("{message}");
++                tracing::warn!("{count} commit(s) were skipped due to {kind}(s)");
+             } else {
+-                tracing::debug!("{message}");
++                tracing::debug!(
++                    "{count} commit(s) were skipped due to {kind}(s) (run with `-vv` for details)"
++                );
+             }
+         }
+ 
+diff --git a/git-cliff-core/src/process.rs b/git-cliff-core/src/process.rs
+index 1afc18b..6701b3e 100644
+--- a/git-cliff-core/src/process.rs
++++ b/git-cliff-core/src/process.rs
+@@ -1,7 +1,7 @@
+ use crate::commit::Commit;
+ use crate::config::{GitConfig, ProcessingStep};
+ use crate::error::{Error as AppError, Result};
+-use crate::summary::Summary;
++use crate::summary::{CommitProcessingErrorKind, Summary};
+ 
+ /// Stateful commit-processing pipeline.
+ pub struct CommitProcessor<'cfg, 'sum> {
+@@ -253,7 +253,11 @@ impl<'cfg, 'sum> CommitProcessor<'cfg, 'sum> {
+     fn on_processing_error(&self, commit: &Commit<'_>, error: &AppError) {
+         let short_id = commit.id.chars().take(7).collect::<String>();
+         let summary = commit.message.lines().next().unwrap_or_default().trim();
+-        tracing::trace!("{short_id} - {error} ({summary})");
++        if CommitProcessingErrorKind::from(error).should_warn() {
++            tracing::warn!("{short_id} - {error} ({summary})");
++        } else {
++            tracing::trace!("{short_id} - {error} ({summary})");
++        }
+     }
+ }
+ 

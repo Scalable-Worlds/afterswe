@@ -1,0 +1,7 @@
+{
+ "task": "watson-report",
+ "project": "watson",
+ "command": "report",
+ "request": "open",
+ "k": 1
+}

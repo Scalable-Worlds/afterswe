@@ -1,0 +1,92 @@
+diff --git a/internal/summary/summary.go b/internal/summary/summary.go
+index 573e874a..d06e7ba4 100644
+--- a/internal/summary/summary.go
++++ b/internal/summary/summary.go
+@@ -36,9 +36,76 @@ func PrintTask(l *logger.Logger, t *ast.Task) {
+ 	printTaskRequires(l, t)
+ 	printTaskDependencies(l, t)
+ 	printTaskAliases(l, t)
++	printTaskPlatforms(l, t)
++	printTaskPreconditions(l, t)
++	printTaskStatus(l, t)
++	printTaskGlobs(l, "sources", t.Sources)
++	printTaskGlobs(l, "generates", t.Generates)
+ 	printTaskCommands(l, t)
+ }
+ 
++func printTaskPlatforms(l *logger.Logger, t *ast.Task) {
++	if len(t.Platforms) == 0 {
++		return
++	}
++	l.Outf(logger.Default, "\n")
++	l.Outf(logger.Default, "platforms:\n")
++	for _, p := range t.Platforms {
++		name := p.OS
++		if p.Arch != "" {
++			if name != "" {
++				name += "/"
++			}
++			name += p.Arch
++		}
++		l.Outf(logger.Default, " - ")
++		l.Outf(logger.Yellow, "%s\n", name)
++	}
++}
++
++func printTaskPreconditions(l *logger.Logger, t *ast.Task) {
++	if len(t.Preconditions) == 0 {
++		return
++	}
++	l.Outf(logger.Default, "\n")
++	l.Outf(logger.Default, "preconditions:\n")
++	for _, p := range t.Preconditions {
++		l.Outf(logger.Default, " - ")
++		l.Outf(logger.Yellow, "%s\n", p.Sh)
++		if p.Msg != "" {
++			l.Outf(logger.Default, "   (%s)\n", p.Msg)
++		}
++	}
++}
++
++func printTaskStatus(l *logger.Logger, t *ast.Task) {
++	if len(t.Status) == 0 {
++		return
++	}
++	l.Outf(logger.Default, "\n")
++	l.Outf(logger.Default, "status:\n")
++	for _, s := range t.Status {
++		l.Outf(logger.Default, " - ")
++		l.Outf(logger.Yellow, "%s\n", s)
++	}
++}
++
++func printTaskGlobs(l *logger.Logger, title string, globs []*ast.Glob) {
++	if len(globs) == 0 {
++		return
++	}
++	l.Outf(logger.Default, "\n")
++	l.Outf(logger.Default, "%s:\n", title)
++	for _, g := range globs {
++		prefix := ""
++		if g.Negate {
++			prefix = "!"
++		}
++		l.Outf(logger.Default, " - ")
++		l.Outf(logger.Yellow, "%s%s\n", prefix, g.Glob)
++	}
++}
++
+ func printTaskDescribingText(t *ast.Task, l *logger.Logger) {
+ 	if hasSummary(t) {
+ 		printTaskSummary(l, t)
+diff --git a/testdata/label_summary/testdata/TestLabel-summary.golden b/testdata/label_summary/testdata/TestLabel-summary.golden
+index fb0a71e9..17b89bbc 100644
+--- a/testdata/label_summary/testdata/TestLabel-summary.golden
++++ b/testdata/label_summary/testdata/TestLabel-summary.golden
+@@ -1,3 +1,6 @@
+ task: foobar
+ 
+ description
++
++status:
++ - echo "I'm ok"

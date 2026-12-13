@@ -1,0 +1,26 @@
+diff --git a/todoman/cli.py b/todoman/cli.py
+index 5d7a44f..a9fd90f 100644
+--- a/todoman/cli.py
++++ b/todoman/cli.py
+@@ -669,11 +669,18 @@ def move(ctx: AppContext, list: TodoList, ids: list[int]) -> None:
+ @pass_ctx
+ @catch_errors
+ def lists(ctx: AppContext) -> None:
+-    """Returns all the lists"""
++    """Show all lists and their unfinished task counts."""
+ 
+-    lists = [str(lst) for lst in ctx.db.lists()]
++    lists = list(ctx.db.lists())
+     porcelain = ctx.formatter_class == formatters.PorcelainFormatter
+-    text = json.dumps(lists) if porcelain else "\n".join(lists)
++    if porcelain:
++        text = json.dumps([str(lst) for lst in lists])
++    else:
++        rows = []
++        for lst in lists:
++            count = sum(1 for _ in ctx.db.todos(lists=[lst]))
++            rows.append(f"{lst}: {count} pending")
++        text = "\n".join(rows)
+     click.echo(text)
+ 
+ 

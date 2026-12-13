@@ -1,0 +1,7 @@
+{
+ "task": "basic-memory-status-narrow",
+ "project": "basic-memory",
+ "command": "status",
+ "request": "narrow",
+ "k": 1
+}

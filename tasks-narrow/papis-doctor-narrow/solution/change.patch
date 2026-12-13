@@ -1,0 +1,71 @@
+diff --git a/papis/commands/doctor.py b/papis/commands/doctor.py
+index b0a3c42c..87382a63 100644
+--- a/papis/commands/doctor.py
++++ b/papis/commands/doctor.py
+@@ -278,7 +278,9 @@ def run(doc: Document,
+ @papis.cli.doc_folder_option()
+ @papis.cli.bool_flag("--all-checks", "all_checks",
+                      help="Run all available checks (ignores --checks).")
+-def cli(query: str,
++@click.pass_context
++def cli(ctx: click.Context,
++        query: str,
+         doc_folder: tuple[str, ...],
+         sort_field: str | None,
+         sort_reverse: bool,
+@@ -357,10 +359,12 @@ def cli(query: str,
+         click.echo(json.dumps(
+             list(map(_error_to_dict, errors)),
+             indent=2))
+-        return
++    else:
++        process_errors(errors,
++                       fix=fix,
++                       explain=explain,
++                       suggest=suggest,
++                       edit=edit)
+ 
+-    process_errors(errors,
+-                   fix=fix,
+-                   explain=explain,
+-                   suggest=suggest,
+-                   edit=edit)
++    if errors:
++        ctx.exit(1)
+diff --git a/tests/test_doctor.py b/tests/test_doctor.py
+index 0e17b025..62e7a3fa 100644
+--- a/tests/test_doctor.py
++++ b/tests/test_doctor.py
+@@ -2,7 +2,7 @@ from __future__ import annotations
+ 
+ import os
+ import tempfile
+-from typing import TYPE_CHECKING
++from typing import TYPE_CHECKING, Any
+ 
+ import pytest
+ 
+@@ -646,3 +646,23 @@ def test_empty_fields_check(tmp_config: TemporaryConfiguration) -> None:
+ 
+     errors = empty_fields_check(doc)
+     assert not errors
++
++
++def test_doctor_command_exit_status(tmp_config: TemporaryConfiguration,
++                                    tmp_path: Any) -> None:
++    import click.testing
++
++    from papis.commands.doctor import cli
++
++    folder = tmp_path / "doc"
++    folder.mkdir()
++    info = folder / "info.yaml"
++    info.write_text("title: x\nfiles:\n  - missing.pdf\n", encoding="utf-8")
++    args = ["-t", "files", "--doc-folder", str(folder)]
++
++    runner = click.testing.CliRunner()
++    assert runner.invoke(cli, args).exit_code == 1
++    assert runner.invoke(cli, [*args, "--json"]).exit_code == 1
++
++    info.write_text("title: x\n", encoding="utf-8")
++    assert runner.invoke(cli, args).exit_code == 0

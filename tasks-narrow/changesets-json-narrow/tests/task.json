@@ -1,0 +1,7 @@
+{
+ "task": "changesets-json-narrow",
+ "project": "changesets",
+ "command": "json",
+ "request": "narrow",
+ "k": 1
+}

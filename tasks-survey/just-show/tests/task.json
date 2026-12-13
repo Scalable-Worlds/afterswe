@@ -1,0 +1,7 @@
+{
+ "task": "just-show",
+ "project": "just",
+ "command": "show",
+ "request": "open",
+ "k": 1
+}

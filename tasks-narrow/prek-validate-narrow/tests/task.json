@@ -1,0 +1,7 @@
+{
+ "task": "prek-validate-narrow",
+ "project": "prek",
+ "command": "validate",
+ "request": "narrow",
+ "k": 1
+}

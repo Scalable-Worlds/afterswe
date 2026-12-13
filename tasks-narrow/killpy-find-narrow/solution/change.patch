@@ -1,0 +1,31 @@
+diff --git a/killpy/commands/find.py b/killpy/commands/find.py
+index acffe0b..7b947e3 100644
+--- a/killpy/commands/find.py
++++ b/killpy/commands/find.py
+@@ -193,10 +193,13 @@ def find_cmd(
+     table.add_column("Path", style="cyan")
+     table.add_column("Type", style="magenta")
+     table.add_column("Installed version", style="green")
++    table.add_column("Last modified", min_width=12)
+     table.add_column("Env size", style="yellow", justify="right")
+ 
+     for env, ver in matches:
+-        table.add_row(str(env.path), env.type, ver, env.size_human)
++        table.add_row(
++            str(env.path), env.type, ver, env.last_modified_str, env.size_human
++        )
+ 
+     console.print(table)
+     console.print(
+diff --git a/tests/unit/test_find.py b/tests/unit/test_find.py
+index 910c808..03ce42c 100644
+--- a/tests/unit/test_find.py
++++ b/tests/unit/test_find.py
+@@ -225,6 +225,7 @@ class TestFindCommand:
+         assert result.exit_code == 0
+         assert "2.31.0" in result.output
+         assert "/proj/.venv" in result.output
++        assert "15/03/2024" in result.output  # Last modified column
+ 
+     def test_not_found_message(self):
+         env = _env(Path("/proj/.venv"))

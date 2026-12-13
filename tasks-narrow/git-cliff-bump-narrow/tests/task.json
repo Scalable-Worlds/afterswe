@@ -1,0 +1,7 @@
+{
+ "task": "git-cliff-bump-narrow",
+ "project": "git-cliff",
+ "command": "bump",
+ "request": "narrow",
+ "k": 1
+}

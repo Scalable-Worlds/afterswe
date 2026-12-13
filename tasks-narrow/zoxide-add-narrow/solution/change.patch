@@ -1,0 +1,37 @@
+diff --git a/src/cmd/add.rs b/src/cmd/add.rs
+index 302ae0a..e5786af 100644
+--- a/src/cmd/add.rs
++++ b/src/cmd/add.rs
+@@ -17,6 +17,7 @@ impl Run for Add {
+         let now = util::current_time()?;
+ 
+         let mut db = Database::open()?;
++        let mut failed = 0;
+ 
+         for path in &self.paths {
+             let path =
+@@ -31,7 +32,10 @@ impl Run for Add {
+                 continue;
+             }
+             if !Path::new(path).is_dir() {
+-                bail!("not a directory: {path}");
++                // Keep going so that one bad path doesn't prevent the rest from being added.
++                eprintln!("zoxide: not a directory: {path}");
++                failed += 1;
++                continue;
+             }
+ 
+             let by = self.score.unwrap_or(1.0);
+@@ -41,6 +45,11 @@ impl Run for Add {
+         if db.dirty() {
+             db.age(max_age);
+         }
+-        db.save()
++        db.save()?;
++
++        if failed > 0 {
++            bail!("{failed} path(s) could not be added");
++        }
++        Ok(())
+     }
+ }

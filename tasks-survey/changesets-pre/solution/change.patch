@@ -1,0 +1,207 @@
+diff --git a/.changeset/clear-pre-status.md b/.changeset/clear-pre-status.md
+new file mode 100644
+index 0000000..6a7f03c
+--- /dev/null
++++ b/.changeset/clear-pre-status.md
+@@ -0,0 +1,6 @@
++---
++"@changesets/cli": minor
++"@changesets/pre": minor
++---
++
++Add `changeset pre status` to show the current prerelease state and next steps without modifying repository files. Clarify that `pre exit` schedules a stable release. Add an option to read prerelease state without migrating it.
+diff --git a/docs/guide/cli.md b/docs/guide/cli.md
+index 98df3a6..4344130 100644
+--- a/docs/guide/cli.md
++++ b/docs/guide/cli.md
+@@ -175,6 +175,8 @@ This is helpful in situations where a different tool is used to publish packages
+ 
+ The `pre` command is used to enter or exit [prerelease mode](./prereleases.md). It does not do any versioning but prepares Changesets in a state for prereleases.
+ 
++Run `pre status` to see whether prerelease mode is inactive, active, or waiting for a stable release after `pre exit`, and what to do next. This command does not modify the repository.
++
+ When you want to do a prerelease, run `pre enter <tag>` to enter prerelease mode with the given tag, then do the normal release process as usual. When you're ready for a stable release, run `pre exit` and do the normal release process again.
+ 
+ ::: warning Prereleases are complicated
+diff --git a/docs/guide/prereleases.md b/docs/guide/prereleases.md
+index 2bd596f..a49ca6e 100644
+--- a/docs/guide/prereleases.md
++++ b/docs/guide/prereleases.md
+@@ -6,7 +6,9 @@ Prereleases are very complicated! Using them requires a thorough understanding o
+ 
+ Prereleases allow you to release alpha/beta versions of your packages before you do a stable release, e.g. publishing versions like `1.0.0-beta.0` before you publish `1.0.0`. This allows you to make frequent breaking changes and get feedback before you do a stable release.
+ 
+-Changesets can be configured to enter prerelease mode which will publish all packages as prerelease versions. When you're ready to do a stable release, you can exit prerelease mode and publish everything as stable versions. Note that you cannot enter prerelease mode for only a subset of packages.
++Changesets can be configured to enter prerelease mode which will publish all packages as prerelease versions. Run `changeset pre status` at any time to see the current prerelease state and the next step without modifying the repository.
++
++When you're ready to do a stable release, you can exit prerelease mode and publish everything as stable versions. Note that you cannot enter prerelease mode for only a subset of packages.
+ 
+ ## Prepare Branches
+ 
+@@ -117,6 +119,8 @@ As such, some changesets that only matter between prerelease versions, e.g. a bu
+ 
+ ## Exit Prerelease Mode
+ 
++Run `changeset pre status` at any time to see the current prerelease state and the next step without modifying the repository.
++
+ When you're ready to do a stable release, you can exit prerelease mode with the [`pre exit`](./cli.md#pre) command. This will set an intent to exit prerelease mode in the `pre.json` file but it won't do any actual versioning.
+ 
+ ::: info Prerelease mode on a separate branch
+diff --git a/packages/cli/src/cli.ts b/packages/cli/src/cli.ts
+index 6353f27..a960b5a 100644
+--- a/packages/cli/src/cli.ts
++++ b/packages/cli/src/cli.ts
+@@ -187,15 +187,15 @@ cli
+ 
+ cli
+   .command(
+-    "pre <enter|exit> [tag]",
+-    "Enter or exit prerelease mode (tag required for enter)",
++    "pre <enter|exit|status> [tag]",
++    "Enter, exit, or inspect prerelease mode (tag required for enter)",
+   )
+   .action(async (command: string, tag: string | undefined, options) => {
+     normalizeOptions(options);
+ 
+-    if (command !== "enter" && command !== "exit") {
++    if (command !== "enter" && command !== "exit" && command !== "status") {
+       log.error(
+-        `Only ${c.cyan("enter")} or ${c.cyan("exit")} is accepted after pre`,
++        `Only ${c.cyan("enter")}, ${c.cyan("exit")}, or ${c.cyan("status")} is accepted after pre`,
+       );
+       throw new ExitError(1);
+     }
+diff --git a/packages/cli/src/commands/pre/index.test.ts b/packages/cli/src/commands/pre/index.test.ts
+index bb4d913..bece2f1 100644
+--- a/packages/cli/src/commands/pre/index.test.ts
++++ b/packages/cli/src/commands/pre/index.test.ts
+@@ -153,3 +153,40 @@ describe("exitPre", () => {
+     );
+   });
+ });
++
++describe("pre status", () => {
++  it.each([
++    [undefined, "inactive", "changeset pre enter"],
++    [{ mode: "pre", tag: "beta" }, "active with tag", "changeset pre exit"],
++    [{ mode: "exit", tag: "beta" }, "exit is pending", "changeset version"],
++  ])(
++    "reports the state and next step without changing files",
++    async (state, message, next) => {
++      const contents =
++        state && JSON.stringify({ ...state, initialVersions: {} });
++      const cwd = await testdir({
++        "package.json": JSON.stringify({
++          private: true,
++          name: "root-pkg",
++          workspaces: ["packages/*"],
++        }),
++        "package-lock.json": "",
++        ".changeset/config.json": "{}",
++        ...(contents ? { ".changeset/pre.json": contents } : {}),
++      });
++      vi.mocked(log.info).mockClear();
++      await pre({ cwd, command: "status" });
++      expect(log.info).toHaveBeenCalledWith(expect.stringContaining(message));
++      expect(log.info).toHaveBeenCalledWith(expect.stringContaining(next));
++      if (contents) {
++        expect(
++          await fs.readFile(path.join(cwd, ".changeset/pre.json"), "utf8"),
++        ).toBe(contents);
++      } else {
++        await expect(
++          fs.stat(path.join(cwd, ".changeset/pre.json")),
++        ).rejects.toMatchObject({ code: "ENOENT" });
++      }
++    },
++  );
++});
+diff --git a/packages/cli/src/commands/pre/index.ts b/packages/cli/src/commands/pre/index.ts
+index 5c1fe13..ecaeb00 100644
+--- a/packages/cli/src/commands/pre/index.ts
++++ b/packages/cli/src/commands/pre/index.ts
+@@ -4,12 +4,12 @@ import {
+   PreEnterButInPreModeError,
+   ExitError,
+ } from "@changesets/errors";
+-import { exitPre, enterPre } from "@changesets/pre";
++import { exitPre, enterPre, readPreState } from "@changesets/pre";
+ import { log } from "@clack/prompts";
+ import { getPackages } from "@manypkg/get-packages";
+ import { ensureChangesetFolder } from "../shared.ts";
+ 
+-export type PreOptions = PreOptionsEnter | PreOptionsExit;
++export type PreOptions = PreOptionsEnter | PreOptionsExit | PreOptionsStatus;
+ 
+ interface PreOptionsEnter extends PreOptionsBase {
+   command: "enter";
+@@ -20,6 +20,10 @@ interface PreOptionsExit extends PreOptionsBase {
+   command: "exit";
+ }
+ 
++interface PreOptionsStatus extends PreOptionsBase {
++  command: "status";
++}
++
+ interface PreOptionsBase {
+   cwd?: string;
+ }
+@@ -29,7 +33,25 @@ export async function pre(options: PreOptions) {
+   const packages = await getPackages(cwd);
+   await ensureChangesetFolder(packages.rootDir);
+ 
+-  if (options.command === "enter") {
++  if (options.command === "status") {
++    const state = await readPreState(packages.rootDir, { migrate: false });
++    if (!state) {
++      log.info(
++        `Prerelease mode is inactive.\nRun ${c.cyan("changeset pre enter <tag>")} to start a prerelease.`,
++      );
++    } else if (state.mode === "pre") {
++      log.info(
++        `Prerelease mode is active with tag ${c.green(state.tag)}.\n` +
++          `${c.cyan("changeset version")} will create prerelease versions. ` +
++          `Run ${c.cyan("changeset pre exit")} when ready to prepare a stable release.`,
++      );
++    } else {
++      log.info(
++        `Prerelease exit is pending (tag ${c.green(state.tag)}).\n` +
++          `Review changesets in ${c.blue(".changeset/pre")}, then run ${c.cyan("changeset version")} to create stable versions and complete the exit.`,
++      );
++    }
++  } else if (options.command === "enter") {
+     try {
+       await enterPre(packages.rootDir, options.tag);
+       log.success(
+@@ -50,7 +72,7 @@ export async function pre(options: PreOptions) {
+     try {
+       await exitPre(packages.rootDir);
+       log.success(
+-        `Exited pre mode!\n` +
++        `Prerelease exit is pending. No packages have been versioned yet.\n` +
+           `Run ${c.cyan("changeset version")} to version packages with normal versions.\n\n` +
+           `Please also review the changesets in the ${c.blue(".changeset/pre")} folder as ` +
+           `they will be used as changelogs for the normal versions. Only include the changesets ` +
+diff --git a/packages/pre/src/index.ts b/packages/pre/src/index.ts
+index cfb7bdb..e1e4df1 100644
+--- a/packages/pre/src/index.ts
++++ b/packages/pre/src/index.ts
+@@ -14,6 +14,7 @@ async function outputFile(filePath: string, content: string) {
+ 
+ export async function readPreState(
+   rootDir: string,
++  options?: { migrate?: boolean },
+ ): Promise<PreState | undefined> {
+   const preStatePath = path.resolve(rootDir, ".changeset", "pre.json");
+   // TODO: verify that the pre state isn't broken
+@@ -35,7 +36,9 @@ export async function readPreState(
+   }
+ 
+   // Migrate from v2 to v3 pre.json file
+-  preState = preState ? await migratePreState(rootDir, preState) : undefined;
++  if (preState && options?.migrate !== false) {
++    preState = await migratePreState(rootDir, preState);
++  }
+ 
+   return preState;
+ }

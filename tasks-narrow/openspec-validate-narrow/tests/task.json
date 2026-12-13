@@ -1,0 +1,7 @@
+{
+ "task": "openspec-validate-narrow",
+ "project": "openspec",
+ "command": "validate",
+ "request": "narrow",
+ "k": 1
+}

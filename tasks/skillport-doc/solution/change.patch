@@ -1,0 +1,105 @@
+diff --git a/packages/skillport-core/src/skillport/interfaces/cli/app.py b/packages/skillport-core/src/skillport/interfaces/cli/app.py
+index f1d58f4..15b3e04 100644
+--- a/packages/skillport-core/src/skillport/interfaces/cli/app.py
++++ b/packages/skillport-core/src/skillport/interfaces/cli/app.py
+@@ -170,6 +170,7 @@ app.command(
+     "[bold]Examples:[/bold]\n\n"
+     "  skillport doc\n\n"
+     "  skillport doc --all\n\n"
++    "  skillport doc --dry-run\n\n"
+     "  skillport doc -o .claude/AGENTS.md\n\n"
+     "  skillport doc --category development,testing",
+ )(doc)
+diff --git a/packages/skillport-core/src/skillport/interfaces/cli/commands/doc.py b/packages/skillport-core/src/skillport/interfaces/cli/commands/doc.py
+index a34d179..d2958a3 100644
+--- a/packages/skillport-core/src/skillport/interfaces/cli/commands/doc.py
++++ b/packages/skillport-core/src/skillport/interfaces/cli/commands/doc.py
+@@ -4,6 +4,7 @@ Implements SPEC2-CLI Section 3.2: doc コマンド.
+ Generates a skills block that can be embedded in AGENTS.md files.
+ """
+ 
++import difflib
+ import re
+ from pathlib import Path
+ 
+@@ -150,29 +151,24 @@ def update_agents_md(
+     Returns:
+         True if file was updated successfully.
+     """
++    new_content = render_agents_md(path, block, append=append)
++    path.parent.mkdir(parents=True, exist_ok=True)
++    path.write_text(new_content, encoding="utf-8")
++    return True
++
++
++def render_agents_md(path: Path, block: str, append: bool = True) -> str:
++    """Return the content update_agents_md would write, without writing it."""
+     if not path.exists():
+-        # Create parent directories if they don't exist
+-        path.parent.mkdir(parents=True, exist_ok=True)
+-        path.write_text(block + "\n", encoding="utf-8")
+-        return True
++        return block + "\n"
+ 
+     content = path.read_text(encoding="utf-8")
+-
+-    # Check for existing block
+     if MARKER_START in content and MARKER_END in content:
+-        # Replace existing block
+         pattern = rf"{re.escape(MARKER_START)}.*?{re.escape(MARKER_END)}"
+-        new_content = re.sub(pattern, block, content, flags=re.DOTALL)
+-        path.write_text(new_content, encoding="utf-8")
+-        return True
+-    elif append:
+-        # Append to end
+-        path.write_text(content.rstrip() + "\n\n" + block + "\n", encoding="utf-8")
+-        return True
+-    else:
+-        # Replace entire file
+-        path.write_text(block + "\n", encoding="utf-8")
+-        return True
++        return re.sub(pattern, block, content, flags=re.DOTALL)
++    if append:
++        return content.rstrip() + "\n\n" + block + "\n"
++    return block + "\n"
+ 
+ 
+ def doc(
+@@ -226,6 +222,12 @@ def doc(
+         "--skills-only",
+         help="Output only <available_skills> block (no instructions/markers)",
+     ),
++    dry_run: bool = typer.Option(
++        False,
++        "--dry-run",
++        "-n",
++        help="Show a unified diff of the proposed changes without writing files",
++    ),
+ ):
+     """Generate skill documentation for AGENTS.md."""
+     # Validate format
+@@ -285,6 +287,24 @@ def doc(
+ 
+     # Update each file
+     for out_path in output_files:
++        if dry_run:
++            old_content = out_path.read_text(encoding="utf-8") if out_path.exists() else ""
++            if skills_only:
++                if append and out_path.exists():
++                    new_content = old_content.rstrip() + "\n\n" + block + "\n"
++                else:
++                    new_content = block + "\n"
++            else:
++                new_content = render_agents_md(out_path, block, append=append)
++            diff = difflib.unified_diff(
++                old_content.splitlines(keepends=True),
++                new_content.splitlines(keepends=True),
++                fromfile=str(out_path),
++                tofile=f"{out_path} (proposed)",
++            )
++            console.print("".join(diff) or f"No changes for {out_path}", markup=False, end="")
++            continue
++
+         # Confirm if file exists and not force
+         if out_path.exists() and not force:
+             if skills_only:

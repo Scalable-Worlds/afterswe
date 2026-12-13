@@ -1,0 +1,131 @@
+diff --git a/jrnl/args.py b/jrnl/args.py
+index 4368518..4f3b1b5 100644
+--- a/jrnl/args.py
++++ b/jrnl/args.py
+@@ -370,7 +370,7 @@ def parse_args(args: list[str] = []) -> argparse.Namespace:
+         dest="tags",
+         action="store_true",
+         help="Alias for '--format tags'. Returns a list of all tags and number of "
+-        "occurrences",
++        "occurrences and the date each was last used",
+     )
+     exporting.add_argument(
+         "--short",
+diff --git a/jrnl/plugins/tag_exporter.py b/jrnl/plugins/tag_exporter.py
+index c116062..396f85c 100644
+--- a/jrnl/plugins/tag_exporter.py
++++ b/jrnl/plugins/tag_exporter.py
+@@ -32,7 +32,15 @@ class TagExporter(TextExporter):
+         elif min(tag_counts)[0] == 0:
+             tag_counts = filter(lambda x: x[0] > 1, tag_counts)
+             result += "[Removed tags that appear only once.]\n"
++
++        last_used = {}
++        for entry in journal.entries:
++            for tag in entry.tags:
++                if tag not in last_used or entry.date > last_used[tag]:
++                    last_used[tag] = entry.date
++
+         result += "\n".join(
+-            "{:20} : {}".format(tag, n) for n, tag in sorted(tag_counts, reverse=True)
++            "{:20} : {:<4} last used {:%Y-%m-%d}".format(tag, n, last_used[tag])
++            for n, tag in sorted(tag_counts, reverse=True)
+         )
+         return result
+diff --git a/tests/bdd/features/format.feature b/tests/bdd/features/format.feature
+index 9c6b496..7a78543 100644
+--- a/tests/bdd/features/format.feature
++++ b/tests/bdd/features/format.feature
+@@ -275,10 +275,10 @@ Feature: Custom formats
+         When we run "jrnl --export tags"
+         Then the output should be
+             """
+-            @tagtwo              : 2
+-            @tagone              : 2
+-            @tagthree            : 1
+-            @ipsum               : 1
++            @tagtwo              : 2    last used 2020-08-31
++            @tagone              : 2    last used 2020-09-24
++            @tagthree            : 1    last used 2020-09-24
++            @ipsum               : 1    last used 2020-08-29
+             """
+ 
+         Examples: configs
+diff --git a/tests/bdd/features/search.feature b/tests/bdd/features/search.feature
+index dee108b..bfcc37c 100644
+--- a/tests/bdd/features/search.feature
++++ b/tests/bdd/features/search.feature
+@@ -237,10 +237,10 @@ Feature: Searching in a journal
+         Then we should get no error
+         And the output should be
+             """
+-            @tagtwo              : 2
+-            @tagone              : 2
+-            @tagthree            : 1
+-            @ipsum               : 1
++            @tagtwo              : 2    last used 2020-08-31
++            @tagone              : 2    last used 2020-09-24
++            @tagthree            : 1    last used 2020-09-24
++            @ipsum               : 1    last used 2020-08-29
+             """
+ 
+         Examples: configs
+@@ -255,8 +255,8 @@ Feature: Searching in a journal
+         Then we should get no error
+         And the output should be
+             """
+-            @tagthree            : 1
+-            @tagone              : 1
++            @tagthree            : 1    last used 2020-09-24
++            @tagone              : 1    last used 2020-09-24
+             """
+ 
+         Examples: configs
+@@ -270,8 +270,8 @@ Feature: Searching in a journal
+         When we run "jrnl --tags -not @tagtwo"
+         Then the output should be
+             """
+-            @tagthree            : 1
+-            @tagone              : 1
++            @tagthree            : 1    last used 2020-09-24
++            @tagone              : 1    last used 2020-09-24
+             """
+ 
+         Examples: configs
+@@ -285,7 +285,7 @@ Feature: Searching in a journal
+         When we run "jrnl --tags -not @tagone -not @tagthree"
+         Then the output should be
+             """
+-            @tagtwo              : 1
++            @tagtwo              : 1    last used 2020-08-31
+             """
+ 
+         Examples: configs
+diff --git a/tests/bdd/features/tag.feature b/tests/bdd/features/tag.feature
+index 6dfde71..bd6a2be 100644
+--- a/tests/bdd/features/tag.feature
++++ b/tests/bdd/features/tag.feature
+@@ -12,9 +12,9 @@ Feature: Tagging
+         Then we should get no error
+         And the output should be
+             """
+-            @os/2                : 1
+-            @c++                 : 1
+-            @c#                  : 1
++            @os/2                : 1    last used 2020-09-26
++            @c++                 : 1    last used 2020-09-26
++            @c#                  : 1    last used 2020-09-26
+             """
+ 
+         Examples: configs
+@@ -44,8 +44,8 @@ Feature: Tagging
+         When we run "jrnl --tags -on 2020-09-26"
+         Then the output should be
+             """
+-            @foo                 : 1
+-            @bar                 : 1
++            @foo                 : 1    last used 2020-09-26
++            @bar                 : 1    last used 2020-09-26
+             """
+ 
+         Examples: configs

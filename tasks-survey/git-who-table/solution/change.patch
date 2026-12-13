@@ -1,0 +1,95 @@
+diff --git a/README.md b/README.md
+index a52b031..abca19c 100644
+--- a/README.md
++++ b/README.md
+@@ -196,6 +196,15 @@ The `-f` flag sorts the table by the number of files modified.
+ There is also an `-n` option can be used to print more rows. Passing `-n 0`
+ prints all rows.
+ 
++The `--active=N` option limits the table to authors with a commit in the last
++`N` days. Their totals still cover the full history, and the `-n` limit applies
++after the filter. This is useful for finding who is still working on a large
++repository:
++
++```
++$ git who -m --active=90 -n 0
++```
++
+ Run `git-who table --help` to see additional options for the `table` subcommand.
+ 
+ ### The `tree` Subcommand
+diff --git a/internal/subcommands/table.go b/internal/subcommands/table.go
+index 648a2b1..0d36307 100644
+--- a/internal/subcommands/table.go
++++ b/internal/subcommands/table.go
+@@ -6,6 +6,7 @@ import (
+ 	"fmt"
+ 	"os"
+ 	"runtime"
++	"slices"
+ 	"strconv"
+ 	"strings"
+ 	"time"
+@@ -37,6 +38,9 @@ func pickWidth(mode tally.TallyMode, showEmail bool) int {
+ 
+ // The "table" subcommand summarizes the authorship history of the given
+ // commits and paths in a table printed to stdout.
++//
++// If activeDays is greater than zero, only authors with a commit in the last
++// activeDays days are shown. Their totals still cover the full history.
+ func Table(
+ 	revs []string,
+ 	pathspecs []string,
+@@ -45,6 +49,7 @@ func Table(
+ 	showEmail bool,
+ 	countMerges bool,
+ 	limit int,
++	activeDays int,
+ 	since string,
+ 	until string,
+ 	authors []string,
+@@ -149,6 +154,13 @@ func Table(
+ 
+ 	rankedTallies := tally.Rank(tallies, mode)
+ 
++	if activeDays > 0 {
++		cutoff := time.Now().AddDate(0, 0, -activeDays)
++		rankedTallies = slices.DeleteFunc(rankedTallies, func(t tally.FinalTally) bool {
++			return t.LastCommitTime.Before(cutoff)
++		})
++	}
++
+ 	numFilteredOut := 0
+ 	if limit > 0 && limit < len(rankedTallies) {
+ 		numFilteredOut = len(rankedTallies) - limit
+diff --git a/main.go b/main.go
+index 4effd5e..9f632aa 100644
+--- a/main.go
++++ b/main.go
+@@ -139,6 +139,7 @@ func tableCmd() command {
+ 	firstModifiedMode := flagSet.Bool("c", false, "Sort by first modified (created)")
+ 	lastModifiedMode := flagSet.Bool("m", false, "Sort by last modified")
+ 	limit := flagSet.Int("n", 10, "Limit rows in table (set to 0 for no limit)")
++	activeDays := flagSet.Int("active", 0, "Only show authors with a commit in the last N days (0 for no filter)")
+ 
+ 	filterFlags := addFilterFlags(flagSet)
+ 
+@@ -182,6 +183,10 @@ Usage: git-who table [options...] [revisions...] [[--] paths...]
+ 				return errors.New("-n flag must be a positive integer")
+ 			}
+ 
++			if *activeDays < 0 {
++				return errors.New("-active flag must be a positive integer")
++			}
++
+ 			revs, pathspecs, err := git.ParseArgs(args)
+ 			if err != nil {
+ 				return err
+@@ -200,6 +205,7 @@ Usage: git-who table [options...] [revisions...] [[--] paths...]
+ 				*showEmail,
+ 				*countMerges,
+ 				*limit,
++				*activeDays,
+ 				*filterFlags.since,
+ 				*filterFlags.until,
+ 				filterFlags.authors,

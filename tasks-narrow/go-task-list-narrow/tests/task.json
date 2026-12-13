@@ -1,0 +1,7 @@
+{
+ "task": "go-task-list-narrow",
+ "project": "go-task",
+ "command": "list",
+ "request": "narrow",
+ "k": 1
+}

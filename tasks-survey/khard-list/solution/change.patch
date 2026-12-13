@@ -1,0 +1,60 @@
+diff --git a/doc/source/scripting.rst b/doc/source/scripting.rst
+index 7dc172d..012d16d 100644
+--- a/doc/source/scripting.rst
++++ b/doc/source/scripting.rst
+@@ -18,6 +18,10 @@ The ``list`` command additionally features a ``--fields``/``-F`` options which
+ allows to specify the fields of a contact that should be printed.  The list of
+ supported field names can be seen with ``khard list -F help``.
+ 
++Use ``--limit`` to show only the first N contacts after search and sorting.
++For example, ``khard list --sort=last_name --limit=20`` shows the first 20
++contacts ordered by last name.
++
+ Some fields can hold complex data structures like mappings and lists.  These
+ can be specified by dot-subscripting the field name.  Lists are subscribed with
+ numbers starting at zero.  Subscripting can be nested.
+diff --git a/khard/cli.py b/khard/cli.py
+index bdbd033..ebe2cf0 100644
+--- a/khard/cli.py
++++ b/khard/cli.py
+@@ -15,6 +15,17 @@ from .version import version as khard_version
+ logger = logging.getLogger(__name__)
+ 
+ 
++def positive_int(argument: str) -> int:
++    """Parse a positive integer argument."""
++    try:
++        value = int(argument)
++    except ValueError as err:
++        raise argparse.ArgumentTypeError("must be a positive integer") from err
++    if value < 1:
++        raise argparse.ArgumentTypeError("must be a positive integer")
++    return value
++
++
+ class FieldsArgument:
+     """A factory to create callable objects for add_argument's type= parameter.
+ 
+@@ -193,6 +204,9 @@ def create_parsers() -> tuple[argparse.ArgumentParser,
+         "-F", "--fields", default=[], type=field_argument,
+         help="Comma separated list of fields to show "
+         "(use -F help for a list of top level fields)")
++    list_parser.add_argument(
++        "--limit", type=positive_int, metavar="N",
++        help="Show at most N matching contacts")
+     show_parser = subparsers.add_parser(
+         "show",
+         aliases=Actions.get_aliases("show"),
+diff --git a/khard/khard.py b/khard/khard.py
+index 6be84fb..7a0bf09 100644
+--- a/khard/khard.py
++++ b/khard/khard.py
+@@ -1171,6 +1171,8 @@ def main(argv: list[str] = sys.argv[1:]) -> ExitStatus:
+         return email_subcommand(args.search_terms, vcard_list, args.parsable,
+                                 args.remove_first_line)
+     elif args.action == "list":
++        if args.limit is not None:
++            vcard_list = vcard_list[:args.limit]
+         return list_subcommand(vcard_list, args.parsable, args.fields)
+ 
+     else:

@@ -1,0 +1,10 @@
+[2026-10-28 10:00] Planning meeting for Q4.
+Agreed on three goals. @planning #q4
+
+[2026-11-04 10:00] Sprint review. *
+Shipped the @release. Demo went fine.
+
+[2026-11-05 15:30] Pairing with Sam on the importer.
+Found the date bug. @release #bug
+
+[2026-11-06 11:00] Quiet day.

@@ -1,0 +1,36 @@
+diff --git a/git-cliff/src/main.rs b/git-cliff/src/main.rs
+index 82810bd..50e2eb6 100644
+--- a/git-cliff/src/main.rs
++++ b/git-cliff/src/main.rs
+@@ -52,11 +52,9 @@ fn main() -> Result<()> {
+ 
+     // Create the configuration file if init flag is given.
+     if let Some(path) = &args.init {
+-        init_config_from(
+-            path.as_deref(),
+-            args.templates_dir.as_deref(),
+-            args.config.as_deref().unwrap_or(Path::new(DEFAULT_CONFIG)),
+-        )?;
++        let config_path = args.config.as_deref().unwrap_or(Path::new(DEFAULT_CONFIG));
++        init_config_from(path.as_deref(), args.templates_dir.as_deref(), config_path)?;
++        print_init_next_steps(config_path);
+         return Ok(());
+     }
+ 
+@@ -95,3 +93,16 @@ fn main() -> Result<()> {
+ 
+     process::exit(exit_code);
+ }
++
++/// Prints the steps to take after `--init` wrote the configuration file.
++///
++/// A freshly generated file has a lot of knobs and no hint about which ones
++/// matter for a new repository, so point at the ones people usually adjust.
++fn print_init_next_steps(config_path: &Path) {
++    eprintln!();
++    eprintln!("Wrote {}. Next steps:", config_path.display());
++    eprintln!("  1. Check `git.tag_pattern`: it must match your release tags (see `git tag -l`).");
++    eprintln!("  2. Check `git.commit_parsers`: commits that match no parser are dropped.");
++    eprintln!("  3. Preview the changes since the last release: git-cliff --unreleased");
++    eprintln!("  4. Other starting points: git-cliff --list-templates (then --init <name>).");
++}

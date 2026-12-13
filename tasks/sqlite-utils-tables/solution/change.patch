@@ -1,0 +1,75 @@
+diff --git a/docs/cli-reference.rst b/docs/cli-reference.rst
+index c53d642..fa6776a 100644
+--- a/docs/cli-reference.rst
++++ b/docs/cli-reference.rst
+@@ -721,6 +721,8 @@ See :ref:`cli_tables`.
+ 
+     Options:
+       --fts4                 Just show FTS4 enabled tables
++      -s, --search TEXT      Only show tables whose name contains this text
++                             (case-insensitive)
+       --fts5                 Just show FTS5 enabled tables
+       --counts               Include row counts per table
+       --nl                   Output newline-delimited JSON
+diff --git a/docs/cli.rst b/docs/cli.rst
+index 78c33b8..fdabd41 100644
+--- a/docs/cli.rst
++++ b/docs/cli.rst
+@@ -769,6 +769,16 @@ If you just want to see the FTS4 tables, you can use ``--fts4`` (or ``--fts5`` f
+ 
+     [{"table": "docs_fts"}]
+ 
++Use ``-s/--search`` to only list tables with a name containing the given text (case-insensitive), which is useful for databases with many tables:
++
++.. code-block:: bash
++
++    sqlite-utils tables mydb.db --search dog
++
++.. code-block:: output
++
++    [{"table": "dogs"}]
++
+ Use ``--counts`` to include a count of the number of rows in each table:
+ 
+ .. code-block:: bash
+diff --git a/sqlite_utils/cli.py b/sqlite_utils/cli.py
+index b684662..2fe5501 100644
+--- a/sqlite_utils/cli.py
++++ b/sqlite_utils/cli.py
+@@ -196,6 +196,11 @@ def cli():
+ @click.option(
+     "--counts", help="Include row counts per table", default=False, is_flag=True
+ )
++@click.option(
++    "-s",
++    "--search",
++    help="Only show tables whose name contains this text (case-insensitive)",
++)
+ @output_options
+ @click.option(
+     "--columns",
+@@ -215,6 +220,7 @@ def tables(
+     fts4,
+     fts5,
+     counts,
++    search,
+     nl,
+     arrays,
+     csv,
+@@ -255,6 +261,8 @@ def tables(
+         else:
+             items = db.table_names(fts4=fts4, fts5=fts5)
+         for name in items:
++            if search and search.lower() not in name.lower():
++                continue
+             row: list[Any] = [name]
+             if counts:
+                 row.append(method(name).count)
+@@ -339,6 +347,7 @@ def views(
+         fts4=False,
+         fts5=False,
+         counts=counts,
++        search=None,
+         nl=nl,
+         arrays=arrays,
+         csv=csv,

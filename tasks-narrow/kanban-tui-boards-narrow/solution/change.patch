@@ -1,0 +1,40 @@
+diff --git a/src/kanban_tui/cli/board_commands.py b/src/kanban_tui/cli/board_commands.py
+index 49046fc..21b9800 100644
+--- a/src/kanban_tui/cli/board_commands.py
++++ b/src/kanban_tui/cli/board_commands.py
+@@ -41,10 +41,6 @@ def list_boards(app: KanbanTui, json: bool):
+     if not boards:
+         print_to_console("No boards created yet.")
+     else:
+-        active_board_id = app.backend.active_board.board_id
+-        print_to_console(
+-            f"[red]--- Active Board has board_id = {active_board_id} ---[/]"
+-        )
+         if json:
+             board_list = TypeAdapter(list[Board])
+             json_str = board_list.dump_json(boards, indent=4, exclude_none=True).decode(
+@@ -52,6 +48,10 @@ def list_boards(app: KanbanTui, json: bool):
+             )
+             print_to_console(json_str)
+         else:
++            active_board_id = app.backend.active_board.board_id
++            print_to_console(
++                f"[red]--- Active Board has board_id = {active_board_id} ---[/]"
++            )
+             for board in boards:
+                 print_to_console(board)
+ 
+diff --git a/tests/cli/test_board_commands.py b/tests/cli/test_board_commands.py
+index d7026fc..ecfb14e 100644
+--- a/tests/cli/test_board_commands.py
++++ b/tests/cli/test_board_commands.py
+@@ -15,8 +15,7 @@ Board(
+ )
+ """
+ 
+-BOARD_OUTPUT_JSON = """--- Active Board has board_id = 1 ---
+-[
++BOARD_OUTPUT_JSON = """[
+     {
+         "board_id": 1,
+         "name": "Kanban Board",

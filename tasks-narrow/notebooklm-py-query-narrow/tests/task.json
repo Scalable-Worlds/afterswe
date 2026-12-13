@@ -1,0 +1,7 @@
+{
+ "task": "notebooklm-py-query-narrow",
+ "project": "notebooklm-py",
+ "command": "query",
+ "request": "narrow",
+ "k": 1
+}

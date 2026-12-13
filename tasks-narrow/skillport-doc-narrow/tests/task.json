@@ -1,0 +1,7 @@
+{
+ "task": "skillport-doc-narrow",
+ "project": "skillport",
+ "command": "doc",
+ "request": "narrow",
+ "k": 1
+}

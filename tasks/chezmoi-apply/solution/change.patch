@@ -1,0 +1,226 @@
+diff --git a/assets/chezmoi.io/docs/reference/commands/apply.md b/assets/chezmoi.io/docs/reference/commands/apply.md
+index 68149929..9d2e4e38 100644
+--- a/assets/chezmoi.io/docs/reference/commands/apply.md
++++ b/assets/chezmoi.io/docs/reference/commands/apply.md
+@@ -5,8 +5,25 @@ no targets are specified, the state of all targets are ensured. If a target has
+ been modified since chezmoi last wrote it then the user will be prompted if
+ they want to overwrite the file.
+ 
++Preview changes with `chezmoi diff` or `chezmoi apply --dry-run --verbose`.
++Use `chezmoi apply --interactive` to confirm individual changes. To preserve
++existing files and symlinks before replacing or removing them, use
++`chezmoi apply --backup-dir /path/to/new/backup`. The directory must not exist,
++its parent must exist, and it must be outside the destination directory. The
++backup mirrors destination paths; restore entries manually from it. Backups can
++contain secrets, so protect the directory. New entries, directory permission
++changes, persistent state, and effects of scripts or commands are not backed up.
++A failed apply can leave a partial backup and partial changes. Use a filesystem
++snapshot if a complete rollback is required.
++
+ ## Common flags
+ 
++### `--backup-dir` *directory*
++
++Save existing entries before replacing or removing them. The directory is created
++with private permissions. An existing backup directory is never reused.
++
++
+ ### `-x`, `--exclude` *types*
+ 
+ --8<-- "common-flags/exclude.md"
+diff --git a/internal/cmd/applycmd.go b/internal/cmd/applycmd.go
+index 42a29088..62ba9ccd 100644
+--- a/internal/cmd/applycmd.go
++++ b/internal/cmd/applycmd.go
+@@ -1,12 +1,17 @@
+ package cmd
+ 
+ import (
++	"errors"
++	"fmt"
+ 	"github.com/spf13/cobra"
++	"io/fs"
++	"path/filepath"
+ 
+ 	"chezmoi.io/chezmoi/v2/internal/chezmoi"
+ )
+ 
+ type applyCmdConfig struct {
++	backupDir  string
+ 	filter     *chezmoi.EntryTypeFilter
+ 	init       bool
+ 	parentDirs bool
+@@ -29,6 +34,7 @@ func (c *Config) newApplyCmd() *cobra.Command {
+ 		),
+ 	}
+ 
++	applyCmd.Flags().StringVar(&c.apply.backupDir, "backup-dir", "", "Save original entries in a new directory before changing them")
+ 	applyCmd.Flags().VarP(c.apply.filter.Exclude, "exclude", "x", "Exclude entry types")
+ 	applyCmd.Flags().VarP(c.apply.filter.Include, "include", "i", "Include entry types")
+ 	applyCmd.Flags().BoolVar(&c.apply.init, "init", c.apply.init, "Recreate config file from template")
+@@ -39,6 +45,40 @@ func (c *Config) newApplyCmd() *cobra.Command {
+ }
+ 
+ func (c *Config) runApplyCmd(cmd *cobra.Command, args []string) error {
++	preApply := c.defaultPreApplyFunc
++	if c.apply.backupDir != "" && !c.dryRun {
++		if !filepath.IsAbs(c.apply.backupDir) {
++			return fmt.Errorf("backup directory must be an absolute path")
++		}
++		backup := chezmoi.NewAbsPath(filepath.Clean(c.apply.backupDir))
++		if backup.HasDirPrefix(c.DestDirAbsPath) || c.DestDirAbsPath.HasDirPrefix(backup) {
++			return fmt.Errorf("backup directory must be outside the destination directory")
++		}
++		if err := c.destSystem.Mkdir(backup, 0o700); err != nil {
++			return fmt.Errorf("create backup directory: %w", err)
++		}
++		saved := make(map[chezmoi.AbsPath]bool)
++		preApply = func(rel chezmoi.RelPath, target, last, actual *chezmoi.EntryState) error {
++			if err := c.defaultPreApplyFunc(rel, target, last, actual); err != nil {
++				return err
++			}
++			if target.Equivalent(actual) || actual.Type == chezmoi.EntryStateTypeRemove || target.Type == chezmoi.EntryStateTypeScript {
++				return nil
++			}
++			// An existing directory is only changed in place when the target is a directory.
++			if actual.Type == chezmoi.EntryStateTypeDir && target.Type == chezmoi.EntryStateTypeDir {
++				return nil
++			}
++			src, dst := c.DestDirAbsPath.Join(rel), backup.Join(rel)
++			if saved[dst] {
++				return nil
++			}
++			if err := backupEntry(c.destSystem, src, dst, saved); err != nil {
++				return fmt.Errorf("backup %s: %w", rel, err)
++			}
++			return nil
++		}
++	}
+ 	return c.applyArgs(cmd.Context(), c.destSystem, c.DestDirAbsPath, args, applyArgsOptions{
+ 		cmd:          cmd,
+ 		filter:       c.apply.filter,
+@@ -46,6 +86,64 @@ func (c *Config) runApplyCmd(cmd *cobra.Command, args []string) error {
+ 		parentDirs:   c.apply.parentDirs,
+ 		recursive:    c.apply.recursive,
+ 		umask:        c.Umask,
+-		preApplyFunc: c.defaultPreApplyFunc,
++		preApplyFunc: preApply,
+ 	})
+ }
++
++// backupEntry copies an entry without following symbolic links. Existing backup
++// entries are never overwritten, including when a parent was already copied.
++func backupEntry(system chezmoi.System, src, dst chezmoi.AbsPath, saved map[chezmoi.AbsPath]bool) error {
++	if saved[dst] {
++		return nil
++	}
++	info, err := system.Lstat(src)
++	if err != nil {
++		return err
++	}
++	if err := chezmoi.MkdirAll(system, dst.Dir(), 0o700); err != nil {
++		return err
++	}
++	if _, err := system.Lstat(dst); err == nil {
++		return fmt.Errorf("backup path already exists: %s", dst)
++	} else if !errors.Is(err, fs.ErrNotExist) {
++		return err
++	}
++	switch {
++	case info.Mode().IsRegular():
++		data, err := system.ReadFile(src)
++		if err != nil {
++			return err
++		}
++		if err := system.WriteFile(dst, data, info.Mode().Perm()); err != nil {
++			return err
++		}
++	case info.Mode()&fs.ModeSymlink != 0:
++		target, err := system.Readlink(src)
++		if err != nil {
++			return err
++		}
++		if err := system.WriteSymlink(target, dst); err != nil {
++			return err
++		}
++	case info.IsDir():
++		if err := system.Mkdir(dst, 0o700); err != nil {
++			return err
++		}
++		entries, err := system.ReadDir(src)
++		if err != nil {
++			return err
++		}
++		for _, entry := range entries {
++			if err := backupEntry(system, src.JoinString(entry.Name()), dst.JoinString(entry.Name()), saved); err != nil {
++				return err
++			}
++		}
++		if err := system.Chmod(dst, info.Mode().Perm()); err != nil {
++			return err
++		}
++	default:
++		return fmt.Errorf("cannot back up special file %s", src)
++	}
++	saved[dst] = true
++	return nil
++}
+diff --git a/internal/cmd/applycmd_test.go b/internal/cmd/applycmd_test.go
+index a0628345..35580cd5 100644
+--- a/internal/cmd/applycmd_test.go
++++ b/internal/cmd/applycmd_test.go
+@@ -158,6 +158,24 @@ func TestApplyCmd(t *testing.T) {
+ 				),
+ 			},
+ 		},
++		{
++			name:      "backup existing file",
++			args:      []string{"--backup-dir", "/backup", "~/.file"},
++			extraRoot: map[string]any{"/home/user/.file": "original\n"},
++			tests: []any{
++				vfst.TestPath("/backup/.file", vfst.TestContentsString("original\n")),
++				vfst.TestPath("/home/user/.file", vfst.TestContentsString("# contents of .file\n")),
++			},
++		},
++		{
++			name:      "backup dry run",
++			args:      []string{"--dry-run", "--backup-dir", "/backup", "~/.file"},
++			extraRoot: map[string]any{"/home/user/.file": "original\n"},
++			tests: []any{
++				vfst.TestPath("/backup", vfst.TestDoesNotExist()),
++				vfst.TestPath("/home/user/.file", vfst.TestContentsString("original\n")),
++			},
++		},
+ 		{
+ 			name: "create",
+ 			args: []string{"~/.create"},
+diff --git a/internal/cmd/helps.gen.go b/internal/cmd/helps.gen.go
+index 2ee7129d..2e275f1e 100644
+--- a/internal/cmd/helps.gen.go
++++ b/internal/cmd/helps.gen.go
+@@ -80,12 +80,24 @@ var helps = map[string]*help{
+ 			"  Ensure that target... are in the target state, updating them if necessary.\n" +
+ 			"  If no targets are specified, the state of all targets are ensured. If a\n" +
+ 			"  target has been modified since chezmoi last wrote it then the user will be\n" +
+-			"  prompted if they want to overwrite the file.",
++			"  prompted if they want to overwrite the file.\n" +
++			"\n" +
++			"  Preview changes with chezmoi diff or chezmoi apply --dry-run --verbose. Use\n" +
++			"  chezmoi apply --interactive to confirm individual changes. To preserve\n" +
++			"  existing files and symlinks before replacing or removing them, use chezmoi\n" +
++			"  apply --backup-dir /path/to/new/backup. The directory must not exist, its\n" +
++			"  parent must exist, and it must be outside the destination directory. The\n" +
++			"  backup mirrors destination paths; restore entries manually from it. Backups\n" +
++			"  can contain secrets, so protect the directory. New entries, directory\n" +
++			"  permission changes, persistent state, and effects of scripts or commands are\n" +
++			"  not backed up. A failed apply can leave a partial backup and partial\n" +
++			"  changes. Use a filesystem snapshot if a complete rollback is required.",
+ 		example: "" +
+ 			"  chezmoi apply\n" +
+ 			"  chezmoi apply --dry-run --verbose\n" +
+ 			"  chezmoi apply ~/.bashrc",
+ 		longFlags: chezmoiset.New(
++			"backup-dir",
+ 			"exclude",
+ 			"include",
+ 			"init",

@@ -1,0 +1,33 @@
+diff --git a/conan/cli/commands/profile.py b/conan/cli/commands/profile.py
+index c188d9c00..bbf71de2a 100644
+--- a/conan/cli/commands/profile.py
++++ b/conan/cli/commands/profile.py
+@@ -6,6 +6,7 @@ from conan.cli.command import conan_command, conan_subcommand
+ from conan.cli.formatters import default_json_formatter
+ from conan.cli.args import add_profiles_args
+ from conan.errors import ConanException
++from conan.internal.cache.home_paths import HomePaths
+ from conans.util.files import save
+ 
+ 
+@@ -19,8 +20,8 @@ def print_profiles(profiles):
+ 
+ def profiles_list_cli_output(profiles):
+     cli_out_write("Profiles found in the cache:")
+-    for p in profiles:
+-        cli_out_write(p)
++    for name, path in profiles.items():
++        cli_out_write(f"{name}: {path}")
+ 
+ 
+ def json_profiles(profiles):
+@@ -91,7 +92,8 @@ def profile_list(conan_api, parser, subparser, *args):
+     """
+     List all profiles in the cache.
+     """
+-    result = conan_api.profiles.list()
++    profiles_folder = HomePaths(conan_api.home_folder).profiles_path
++    result = {name: os.path.join(profiles_folder, name) for name in conan_api.profiles.list()}
+     return result
+ 
+ 

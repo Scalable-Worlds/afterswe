@@ -1,0 +1,26 @@
+diff --git a/papis/commands/list.py b/papis/commands/list.py
+index 146f8863..24bbea7b 100644
+--- a/papis/commands/list.py
++++ b/papis/commands/list.py
+@@ -201,7 +201,11 @@ def list_documents(documents: Sequence[Document],
+             for document in documents
+         ]
+ 
+-    return [f for d in documents if (f := d.get_main_folder()) is not None]
++    if show_dir:
++        return [f for d in documents if (f := d.get_main_folder()) is not None]
++
++    from papis.document import describe
++    return [describe(document) for document in documents]
+ 
+ 
+ run = list_documents
+@@ -286,7 +290,7 @@ def cli(query: str,
+         doc_folder: tuple[str, ...],
+         sort_field: str | None,
+         sort_reverse: bool) -> None:
+-    """List document metadata."""
++    """List document metadata, showing a short description for each document."""
+ 
+     objects = list_plugins(
+         show_paths=show_paths,

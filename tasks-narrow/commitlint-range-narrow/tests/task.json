@@ -1,0 +1,7 @@
+{
+ "task": "commitlint-range-narrow",
+ "project": "commitlint",
+ "command": "range",
+ "request": "narrow",
+ "k": 1
+}

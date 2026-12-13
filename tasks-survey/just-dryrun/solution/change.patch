@@ -1,0 +1,81 @@
+diff --git a/README.md b/README.md
+index 4963af7..12f93a1 100644
+--- a/README.md
++++ b/README.md
+@@ -4889,6 +4889,10 @@ foo:
+ 
+ #### Table of Settings
+ 
++Use `just --dry-run --verbose RECIPE` to label the commands with their recipe
++names and arguments, including dependencies. Dry runs do not prompt for recipe confirmation.
++With `dry-run := 'recipes'`, expressions and dotenv commands can still execute.
++
+ | Name | Value | Default | Description |
+ |------|-------|---------|-------------|
+ | `allow-duplicate-recipes` | boolean | `false` | Allow recipes appearing later in a `justfile` to override earlier recipes with the same name. |
+diff --git a/src/justfile.rs b/src/justfile.rs
+index 2998bc7..887fb20 100644
+--- a/src/justfile.rs
++++ b/src/justfile.rs
+@@ -544,7 +544,7 @@ impl<'src> Justfile<'src> {
+       &scope,
+     );
+ 
+-    if !config.yes && !recipe.confirm(&mut evaluator)? {
++    if !config.dry_run && !config.yes && !recipe.confirm(&mut evaluator)? {
+       return Err(Error::NotConfirmed {
+         recipe: recipe.name(),
+       });
+diff --git a/src/recipe.rs b/src/recipe.rs
+index 22d0a3d..d0c5971 100644
+--- a/src/recipe.rs
++++ b/src/recipe.rs
+@@ -252,6 +252,9 @@ impl<'src> Recipe<'src> {
+         "{prefix}===> running recipe `{}`...{suffix}",
+         self.recipe_path(),
+       );
++      if context.config.dry_run && !positional.is_empty() {
++        eprintln!("    arguments: {positional:?}");
++      }
+     }
+ 
+     if context.config.explain
+diff --git a/tests/dry_run.rs b/tests/dry_run.rs
+index 6b1a719..24beca5 100644
+--- a/tests/dry_run.rs
++++ b/tests/dry_run.rs
+@@ -1,5 +1,34 @@
+ use super::*;
+ 
++#[test]
++fn verbose_shows_recipe_arguments_in_execution_order() {
++  Test::new()
++    .justfile(
++      "
++        main: (before 'world') && after
++          echo main
++
++        before name:
++          echo {{name}}
++
++        after:
++          echo after
++      ",
++    )
++    .args(["--dry-run", "--verbose", "main"])
++    .stderr("===> running recipe `before`...\n    arguments: [\"world\"]\necho world\n===> running recipe `main`...\necho main\n===> running recipe `after`...\necho after\n")
++    .success();
++}
++
++#[test]
++fn dry_run_does_not_prompt_for_confirmation() {
++  Test::new()
++    .justfile("[confirm]\nfoo:\n  echo hello\n")
++    .arg("--dry-run")
++    .stderr("echo hello\n")
++    .success();
++}
++
+ #[test]
+ fn all_skips_backticks() {
+   Test::new()

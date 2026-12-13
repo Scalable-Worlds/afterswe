@@ -1,0 +1,7 @@
+{
+ "task": "killpy-list-narrow",
+ "project": "killpy",
+ "command": "list",
+ "request": "narrow",
+ "k": 1
+}

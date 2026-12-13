@@ -1,0 +1,40 @@
+diff --git a/jrnl/journals/Journal.py b/jrnl/journals/Journal.py
+index b3964f0..02b1e3a 100644
+--- a/jrnl/journals/Journal.py
++++ b/jrnl/journals/Journal.py
+@@ -368,7 +368,10 @@ class Journal:
+             return 0 < len([tag for tag in tags if tag in excluded_tags])
+ 
+         if contains:
+-            contains_lower = [substring.casefold() for substring in contains]
++            contains_patterns = [
++                re.compile(r"(?<!\w)" + re.escape(substring.casefold()) + r"(?!\w)")
++                for substring in contains
++            ]
+ 
+         # Create datetime object for comparison below
+         # this approach allows various formats
+@@ -392,17 +395,17 @@ class Journal:
+                 or (
+                     strict
+                     and all(
+-                        substring in entry.title.casefold()
+-                        or substring in entry.body.casefold()
+-                        for substring in contains_lower
++                        pattern.search(entry.title.casefold())
++                        or pattern.search(entry.body.casefold())
++                        for pattern in contains_patterns
+                     )
+                 )
+                 or (
+                     not strict
+                     and any(
+-                        substring in entry.title.casefold()
+-                        or substring in entry.body.casefold()
+-                        for substring in contains_lower
++                        pattern.search(entry.title.casefold())
++                        or pattern.search(entry.body.casefold())
++                        for pattern in contains_patterns
+                     )
+                 )
+             )

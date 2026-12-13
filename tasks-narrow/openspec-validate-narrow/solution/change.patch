@@ -1,0 +1,16 @@
+diff --git a/src/commands/validate.ts b/src/commands/validate.ts
+index 37d5269..478aa8a 100644
+--- a/src/commands/validate.ts
++++ b/src/commands/validate.ts
+@@ -397,6 +397,11 @@ export class ValidateCommand {
+     if (!report.valid) {
+       this.printNextSteps(type, id, root, report.issues);
+     }
++    if (report.issues.length > 0) {
++      const errors = report.issues.filter((issue) => issue.level === 'ERROR').length;
++      const warnings = report.issues.filter((issue) => issue.level === 'WARNING').length;
++      console.error(`Errors: ${errors}, Warnings: ${warnings}`);
++    }
+   }
+ 
+   private printNextSteps(type: ItemType, id: string, root: ResolvedOpenSpecRoot, issues: Array<{ message: string }> = []): void {

@@ -1,0 +1,78 @@
+diff --git a/errors/errors.go b/errors/errors.go
+index 70924c45..fbbff3af 100644
+--- a/errors/errors.go
++++ b/errors/errors.go
+@@ -40,6 +40,7 @@ const (
+ 	CodeTaskMissingRequiredVars
+ 	CodeTaskNotAllowedVars
+ 	CodeTaskTimedOut
++	CodeTaskNotUpToDate
+ )
+ 
+ // TaskError extends the standard error interface with a Code method. This code will
+diff --git a/errors/errors_task.go b/errors/errors_task.go
+index f558d6c9..8998734b 100644
+--- a/errors/errors_task.go
++++ b/errors/errors_task.go
+@@ -232,3 +232,16 @@ func (err *TaskNotAllowedVarsError) Error() string {
+ func (err *TaskNotAllowedVarsError) Code() int {
+ 	return CodeTaskNotAllowedVars
+ }
++
++// TaskNotUpToDateError is returned by --status when a task is not up-to-date.
++type TaskNotUpToDateError struct {
++	TaskName string
++}
++
++func (err *TaskNotUpToDateError) Error() string {
++	return fmt.Sprintf(`task: Task %q is not up-to-date`, err.TaskName)
++}
++
++func (err *TaskNotUpToDateError) Code() int {
++	return CodeTaskNotUpToDate
++}
+diff --git a/status.go b/status.go
+index 21fe861b..faaccb4f 100644
+--- a/status.go
++++ b/status.go
+@@ -2,8 +2,8 @@ package task
+ 
+ import (
+ 	"context"
+-	"fmt"
+ 
++	"github.com/go-task/task/v3/errors"
+ 	"github.com/go-task/task/v3/taskfile/ast"
+ )
+ 
+@@ -20,7 +20,7 @@ func (e *Executor) Status(ctx context.Context, calls ...*Call) error {
+ 			return err
+ 		}
+ 		if !isUpToDate {
+-			return fmt.Errorf(`task: Task "%s" is not up-to-date`, t.Name())
++			return &errors.TaskNotUpToDateError{TaskName: t.Name()}
+ 		}
+ 	}
+ 	return nil
+diff --git a/website/src/next/docs/reference/cli.md b/website/src/next/docs/reference/cli.md
+index 16595296..74752bbb 100644
+--- a/website/src/next/docs/reference/cli.md
++++ b/website/src/next/docs/reference/cli.md
+@@ -304,6 +304,9 @@ Check if tasks are up-to-date without running them.
+ task build --status
+ ```
+ 
++Exits with code `209` if any task is not up-to-date, so scripts can tell that
++apart from real errors (e.g. Taskfile not found, exit code `100`).
++
+ #### `--summary`
+ 
+ Show detailed information about a task.
+@@ -475,6 +478,7 @@ Task uses specific exit codes to indicate different types of errors:
+ - **206** - Missing required variables
+ - **207** - Variable has incorrect value
+ - **208** - Task timed out
++- **209** - Task is not up-to-date (`--status`)
+ 
+ ::: info
+ 

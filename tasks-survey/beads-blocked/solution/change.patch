@@ -1,0 +1,72 @@
+diff --git a/cmd/bd/ready.go b/cmd/bd/ready.go
+index e1ceb8447..75c5cabb1 100644
+--- a/cmd/bd/ready.go
++++ b/cmd/bd/ready.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 	"fmt"
+ 	"os"
++	"sort"
+ 	"strings"
+ 
+ 	"github.com/spf13/cobra"
+@@ -329,6 +330,7 @@ var blockedCmd = &cobra.Command{
+ 			return nil
+ 		}
+ 		fmt.Printf("\n%s Blocked issues (%d):\n\n", ui.RenderFail("🚫"), len(blocked))
++		printBlockedImpactSummary(blocked)
+ 		for _, issue := range blocked {
+ 			fmt.Printf("[%s] %s: %s\n",
+ 				ui.RenderPriority(issue.Priority),
+@@ -345,6 +347,39 @@ var blockedCmd = &cobra.Command{
+ 	},
+ }
+ 
++// printBlockedImpactSummary groups blocked work by its direct blockers so the
++// user can start with the issue whose resolution would unblock the most work.
++func printBlockedImpactSummary(blocked []*types.BlockedIssue) {
++	counts := make(map[string]int)
++	for _, issue := range blocked {
++		for _, blockerID := range issue.BlockedBy {
++			counts[blockerID]++
++		}
++	}
++	if len(counts) == 0 {
++		return
++	}
++	type blockerImpact struct {
++		id    string
++		count int
++	}
++	impacts := make([]blockerImpact, 0, len(counts))
++	for id, count := range counts {
++		impacts = append(impacts, blockerImpact{id: id, count: count})
++	}
++	sort.Slice(impacts, func(i, j int) bool {
++		if impacts[i].count != impacts[j].count {
++			return impacts[i].count > impacts[j].count
++		}
++		return impacts[i].id < impacts[j].id
++	})
++	fmt.Println("Most impactful blockers (issues waiting):")
++	for _, impact := range impacts {
++		fmt.Printf("  %s: %d\n", ui.RenderID(impact.id), impact.count)
++	}
++	fmt.Println()
++}
++
+ // readyTotal sizes the whole ready set for the request `bd ready` just listed
+ // a page of, through the store's own ReadyCounter accessor.
+ //
+diff --git a/cmd/bd/ready_proxied_server.go b/cmd/bd/ready_proxied_server.go
+index 1eb840175..862e72b2d 100644
+--- a/cmd/bd/ready_proxied_server.go
++++ b/cmd/bd/ready_proxied_server.go
+@@ -98,6 +98,7 @@ func runBlockedProxiedServer(cmd *cobra.Command, ctx context.Context) error {
+ 		return nil
+ 	}
+ 	fmt.Printf("\n%s Blocked issues (%d):\n\n", ui.RenderFail("🚫"), len(blocked))
++	printBlockedImpactSummary(blocked)
+ 	for _, issue := range blocked {
+ 		fmt.Printf("[%s] %s: %s\n",
+ 			ui.RenderPriority(issue.Priority),

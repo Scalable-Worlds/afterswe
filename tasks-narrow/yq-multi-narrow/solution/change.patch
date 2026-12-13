@@ -1,0 +1,114 @@
+diff --git a/cmd/constant.go b/cmd/constant.go
+index bf15c4f..9cfd9b9 100644
+--- a/cmd/constant.go
++++ b/cmd/constant.go
+@@ -18,6 +18,7 @@ var indent = 2
+ var noDocSeparators = false
+ var nullInput = false
+ var nulSepOutput = false
++var withFilename = false
+ var verbose = false
+ var version = false
+ var prettyPrint = false
+diff --git a/cmd/evaluate_all_command.go b/cmd/evaluate_all_command.go
+index ea82abe..92600d1 100644
+--- a/cmd/evaluate_all_command.go
++++ b/cmd/evaluate_all_command.go
+@@ -100,6 +100,10 @@ func evaluateAll(cmd *cobra.Command, args []string) (cmdError error) {
+ 		printer.SetNulSepOutput(true)
+ 	}
+ 
++	if withFilename {
++		printer.SetWithFilename(true)
++	}
++
+ 	if frontMatter != "" {
+ 		frontMatterHandler := yqlib.NewFrontMatterHandler(args[0])
+ 		err = frontMatterHandler.Split()
+diff --git a/cmd/evaluate_sequence_command.go b/cmd/evaluate_sequence_command.go
+index 8bba767..fb2480e 100644
+--- a/cmd/evaluate_sequence_command.go
++++ b/cmd/evaluate_sequence_command.go
+@@ -114,6 +114,10 @@ func evaluateSequence(cmd *cobra.Command, args []string) (cmdError error) {
+ 		printer.SetNulSepOutput(true)
+ 	}
+ 
++	if withFilename {
++		printer.SetWithFilename(true)
++	}
++
+ 	decoder, err := configureDecoder(false)
+ 	if err != nil {
+ 		return err
+diff --git a/cmd/root.go b/cmd/root.go
+index 268ff16..4c12fa2 100644
+--- a/cmd/root.go
++++ b/cmd/root.go
+@@ -183,6 +183,8 @@ yq -P -oy sample.json
+ 	rootCmd.PersistentFlags().Lookup("unwrapScalar").NoOptDefVal = "true"
+ 	rootCmd.PersistentFlags().BoolVarP(&nulSepOutput, "nul-output", "0", false, "Use NUL char to separate values. If unwrap scalar is also set, fail if unwrapped scalar contains NUL char.")
+ 
++	rootCmd.PersistentFlags().BoolVarP(&withFilename, "with-filename", "H", false, "Prefix each result with the name of the file it came from (like grep -H).")
++
+ 	rootCmd.PersistentFlags().BoolVarP(&prettyPrint, "prettyPrint", "P", false, "pretty print, shorthand for '... style = \"\"'")
+ 	rootCmd.PersistentFlags().BoolVarP(&exitStatus, "exit-status", "e", false, "set exit status if there are no matches or null or false is returned")
+ 
+diff --git a/pkg/yqlib/printer.go b/pkg/yqlib/printer.go
+index 5c11e39..c77c480 100644
+--- a/pkg/yqlib/printer.go
++++ b/pkg/yqlib/printer.go
+@@ -15,6 +15,8 @@ type Printer interface {
+ 	//e.g. when given a front-matter doc, like jekyll
+ 	SetAppendix(reader io.Reader)
+ 	SetNulSepOutput(nulSepOutput bool)
++	// prefix each result with the name of the file it came from, like grep -H
++	SetWithFilename(withFilename bool)
+ }
+ 
+ type resultsPrinter struct {
+@@ -27,6 +29,7 @@ type resultsPrinter struct {
+ 	treeNavigator     DataTreeNavigator
+ 	appendixReader    io.Reader
+ 	nulSepOutput      bool
++	withFilename      bool
+ }
+ 
+ func NewPrinter(encoder Encoder, printerWriter PrinterWriter) Printer {
+@@ -45,6 +48,10 @@ func (p *resultsPrinter) SetNulSepOutput(nulSepOutput bool) {
+ 	p.nulSepOutput = nulSepOutput
+ }
+ 
++func (p *resultsPrinter) SetWithFilename(withFilename bool) {
++	p.withFilename = withFilename
++}
++
+ func (p *resultsPrinter) SetAppendix(reader io.Reader) {
+ 	p.appendixReader = reader
+ }
+@@ -123,6 +130,12 @@ func (p *resultsPrinter) PrintResults(matchingNodes *list.List) error {
+ 			return err
+ 		}
+ 
++		if p.withFilename && mappedDoc.GetFilename() != "" {
++			if _, err := destination.Write([]byte(mappedDoc.GetFilename() + ":")); err != nil {
++				return err
++			}
++		}
++
+ 		if err := p.printNode(mappedDoc, destination); err != nil {
+ 			return err
+ 		}
+diff --git a/pkg/yqlib/printer_node_info.go b/pkg/yqlib/printer_node_info.go
+index cd047ae..9f8c95f 100644
+--- a/pkg/yqlib/printer_node_info.go
++++ b/pkg/yqlib/printer_node_info.go
+@@ -23,6 +23,9 @@ func NewNodeInfoPrinter(printerWriter PrinterWriter) Printer {
+ func (p *nodeInfoPrinter) SetNulSepOutput(_ bool) {
+ }
+ 
++func (p *nodeInfoPrinter) SetWithFilename(_ bool) {
++}
++
+ func (p *nodeInfoPrinter) SetAppendix(reader io.Reader) {
+ 	p.appendixReader = reader
+ }

@@ -1,0 +1,7 @@
+{
+ "task": "git-cliff-init-narrow",
+ "project": "git-cliff",
+ "command": "init",
+ "request": "narrow",
+ "k": 1
+}

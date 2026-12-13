@@ -1,0 +1,7 @@
+{
+ "task": "spec-kit-version",
+ "project": "spec-kit",
+ "command": "version",
+ "request": "open",
+ "k": 1
+}

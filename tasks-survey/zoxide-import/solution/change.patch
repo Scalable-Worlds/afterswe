@@ -1,0 +1,55 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 74c7d74..529a3d7 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
+ ### Added
+ 
+ - Release binaries now come with GitHub artifact attestations.
++- Import: print a summary of imported and skipped entries.
+ 
+ ### Fixed
+ 
+diff --git a/src/import.rs b/src/import.rs
+index 3ddeb31..f775576 100644
+--- a/src/import.rs
++++ b/src/import.rs
+@@ -54,14 +54,22 @@ pub(crate) fn run(importer: &impl Importer, db: &mut Database) -> Result<()> {
+     let stderr = io::stderr();
+     let mut stderr = stderr.lock();
+ 
++    let (mut imported, mut excluded, mut relative, mut malformed) =
++        (0usize, 0usize, 0usize, 0usize);
++
+     for entry in importer.dirs()? {
+         match entry {
+-            Ok(dir) if exclude_dirs.iter().any(|glob| glob.matches(&dir.path)) => {}
++            Ok(dir) if exclude_dirs.iter().any(|glob| glob.matches(&dir.path)) => excluded += 1,
+             Ok(dir) if Path::new(&*dir.path).is_relative() => {
++                relative += 1;
+                 _ = writeln!(stderr, "skipping relative path: {:?}", dir.path);
+             }
+-            Ok(dir) => db.add_unchecked(dir.path, dir.rank, dir.last_accessed),
++            Ok(dir) => {
++                imported += 1;
++                db.add_unchecked(dir.path, dir.rank, dir.last_accessed);
++            }
+             Err(e) => {
++                malformed += 1;
+                 let location = match &e.path {
+                     Some(path) => format!("{}:{}", path.display(), e.line_num),
+                     None => format!("line {}", e.line_num),
+@@ -77,5 +85,13 @@ pub(crate) fn run(importer: &impl Importer, db: &mut Database) -> Result<()> {
+         db.age(max_age);
+     }
+ 
++    let skipped = excluded + relative + malformed;
++    _ = writeln!(
++        stderr,
++        "imported {imported} entries ({skipped} skipped: {excluded} excluded by _ZO_EXCLUDE_DIRS, \
++         {relative} relative paths, {malformed} malformed); database now has {} directories",
++        db.dirs().len()
++    );
++
+     Ok(())
+ }

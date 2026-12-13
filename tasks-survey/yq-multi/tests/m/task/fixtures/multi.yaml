@@ -1,0 +1,17 @@
+kind: ConfigMap
+metadata:
+  name: alpha
+data:
+  a: "1"
+---
+kind: Secret
+metadata:
+  name: beta
+data:
+  b: "2"
+---
+kind: ConfigMap
+metadata:
+  name: gamma
+data:
+  c: "3"

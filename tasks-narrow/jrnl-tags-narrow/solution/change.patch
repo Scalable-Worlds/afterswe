@@ -1,0 +1,92 @@
+diff --git a/jrnl/plugins/tag_exporter.py b/jrnl/plugins/tag_exporter.py
+index c116062..d58c786 100644
+--- a/jrnl/plugins/tag_exporter.py
++++ b/jrnl/plugins/tag_exporter.py
+@@ -33,6 +33,6 @@ class TagExporter(TextExporter):
+             tag_counts = filter(lambda x: x[0] > 1, tag_counts)
+             result += "[Removed tags that appear only once.]\n"
+         result += "\n".join(
+-            "{:20} : {}".format(tag, n) for n, tag in sorted(tag_counts, reverse=True)
++            "{:20} : {}".format(tag, n) for n, tag in sorted(tag_counts, key=lambda x: x[1].casefold())
+         )
+         return result
+diff --git a/tests/bdd/features/format.feature b/tests/bdd/features/format.feature
+index 9c6b496..9c016e6 100644
+--- a/tests/bdd/features/format.feature
++++ b/tests/bdd/features/format.feature
+@@ -275,10 +275,10 @@ Feature: Custom formats
+         When we run "jrnl --export tags"
+         Then the output should be
+             """
+-            @tagtwo              : 2
++            @ipsum               : 1
+             @tagone              : 2
+             @tagthree            : 1
+-            @ipsum               : 1
++            @tagtwo              : 2
+             """
+ 
+         Examples: configs
+diff --git a/tests/bdd/features/search.feature b/tests/bdd/features/search.feature
+index dee108b..87a1517 100644
+--- a/tests/bdd/features/search.feature
++++ b/tests/bdd/features/search.feature
+@@ -237,10 +237,10 @@ Feature: Searching in a journal
+         Then we should get no error
+         And the output should be
+             """
+-            @tagtwo              : 2
++            @ipsum               : 1
+             @tagone              : 2
+             @tagthree            : 1
+-            @ipsum               : 1
++            @tagtwo              : 2
+             """
+ 
+         Examples: configs
+@@ -255,8 +255,8 @@ Feature: Searching in a journal
+         Then we should get no error
+         And the output should be
+             """
+-            @tagthree            : 1
+             @tagone              : 1
++            @tagthree            : 1
+             """
+ 
+         Examples: configs
+@@ -270,8 +270,8 @@ Feature: Searching in a journal
+         When we run "jrnl --tags -not @tagtwo"
+         Then the output should be
+             """
+-            @tagthree            : 1
+             @tagone              : 1
++            @tagthree            : 1
+             """
+ 
+         Examples: configs
+diff --git a/tests/bdd/features/tag.feature b/tests/bdd/features/tag.feature
+index 6dfde71..0f51260 100644
+--- a/tests/bdd/features/tag.feature
++++ b/tests/bdd/features/tag.feature
+@@ -12,9 +12,9 @@ Feature: Tagging
+         Then we should get no error
+         And the output should be
+             """
+-            @os/2                : 1
+-            @c++                 : 1
+             @c#                  : 1
++            @c++                 : 1
++            @os/2                : 1
+             """
+ 
+         Examples: configs
+@@ -44,8 +44,8 @@ Feature: Tagging
+         When we run "jrnl --tags -on 2020-09-26"
+         Then the output should be
+             """
+-            @foo                 : 1
+             @bar                 : 1
++            @foo                 : 1
+             """
+ 
+         Examples: configs

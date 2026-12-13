@@ -1,0 +1,55 @@
+diff --git a/src/cli.ts b/src/cli.ts
+index 3025053..723f65f 100644
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -92,6 +92,7 @@ import {
+ import { AmbiguousIdError, isAmbiguousIdError } from "./utils/entity-id.ts";
+ import { findBacklogRoot } from "./utils/find-backlog-root.ts";
+ import { generateNextDecisionId } from "./utils/id-generators.ts";
++import { createMilestoneFilterValueResolver } from "./utils/milestone-filter.ts";
+ import {
+ 	addListWindowOptions,
+ 	LIST_WINDOW_HELP_FIELDS,
+@@ -3959,7 +3960,19 @@ addHelpSchema(taskCmd.command("view <taskId>"), {
+ 		}
+ 
+ 		if (outputMode === "plain") {
+-			console.log(formatTaskPlainText(await loadTaskDetail(core, task)));
++			const [activeMilestones, archivedMilestones] = await Promise.all([
++				core.filesystem.listMilestones(),
++				core.filesystem.listArchivedMilestones(),
++			]);
++			const resolveMilestoneLabel = createMilestoneFilterValueResolver([...activeMilestones, ...archivedMilestones]);
++			console.log(
++				formatTaskPlainText(await loadTaskDetail(core, task), {
++					milestoneTitle: (milestoneId) => {
++						const label = resolveMilestoneLabel(milestoneId);
++						return label === milestoneId ? undefined : label;
++					},
++				}),
++			);
+ 			return;
+ 		}
+ 
+diff --git a/src/formatters/task-plain-text.ts b/src/formatters/task-plain-text.ts
+index 0d2bf68..ba5c157 100644
+--- a/src/formatters/task-plain-text.ts
++++ b/src/formatters/task-plain-text.ts
+@@ -10,6 +10,7 @@ import { formatDependencyGraphLines } from "./dependency-graph-text.ts";
+ 
+ export type TaskPlainTextOptions = {
+ 	filePathOverride?: string;
++	milestoneTitle?: (milestoneId: string) => string | undefined;
+ };
+ 
+ const plainDateDisplayOptions: UtcDateDisplayOptions = { appendUtcLabel: true };
+@@ -135,7 +136,8 @@ export function formatTaskPlainText(task: TaskDetail, options: TaskPlainTextOpti
+ 	}
+ 
+ 	if (task.milestone) {
+-		lines.push(`Milestone: ${task.milestone}`);
++		const milestoneTitle = options.milestoneTitle?.(task.milestone);
++		lines.push(`Milestone: ${task.milestone}${milestoneTitle ? ` - ${milestoneTitle}` : ""}`);
+ 	}
+ 
+ 	if (task.parentTaskId) {

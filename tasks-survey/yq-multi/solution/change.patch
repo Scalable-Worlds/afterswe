@@ -1,0 +1,136 @@
+diff --git a/README.md b/README.md
+index 21604dd..e4397de 100644
+--- a/README.md
++++ b/README.md
+@@ -29,6 +29,15 @@ Update using environment variables
+ NAME=mike yq -i '.a.b[0].c = strenv(NAME)' file.yaml
+ ```
+ 
++Show which file each result came from:
++```bash
++yq -H '.metadata.name' *.yaml
++```
++
++`-H` / `--print-filename` prefixes each result with its source filename. This is
++intended for human-readable output; the prefix is not part of the output format.
++For structured output, use the `filename` operator in an expression instead.
++
+ Merge multiple files
+ ```bash
+ # merge two files
+diff --git a/acceptance_tests/flags.sh b/acceptance_tests/flags.sh
+index db702e3..1b9851f 100755
+--- a/acceptance_tests/flags.sh
++++ b/acceptance_tests/flags.sh
+@@ -18,4 +18,13 @@ testNoStringInterpolation() {
+ }
+ 
+ 
++testPrintFilename() {
++    printf 'metadata: {name: first}\n' > test1.yml
++    printf 'metadata: {name: second}\n' > test2.yml
++    result=$(./yq -N -H '.metadata.name' test1.yml test2.yml)
++    assertEquals "$(printf 'test1.yml: first\ntest2.yml: second')" "$result"
++    result=$(./yq ea -N -H '.metadata.name' test1.yml test2.yml)
++    assertEquals "$(printf 'test1.yml: first\ntest2.yml: second')" "$result"
++}
++
+ source ./scripts/shunit2
+\ No newline at end of file
+diff --git a/cmd/constant.go b/cmd/constant.go
+index bf15c4f..77dbb39 100644
+--- a/cmd/constant.go
++++ b/cmd/constant.go
+@@ -3,6 +3,7 @@ package cmd
+ var unwrapScalarFlag = newUnwrapFlag()
+ 
+ var printNodeInfo = false
++var printFilename = false
+ 
+ var unwrapScalar = false
+ 
+diff --git a/cmd/evaluate_all_command.go b/cmd/evaluate_all_command.go
+index ea82abe..52a724d 100644
+--- a/cmd/evaluate_all_command.go
++++ b/cmd/evaluate_all_command.go
+@@ -95,7 +95,7 @@ func evaluateAll(cmd *cobra.Command, args []string) (cmdError error) {
+ 		return err
+ 	}
+ 
+-	printer := yqlib.NewPrinter(encoder, printerWriter)
++	printer := yqlib.NewPrinter(encoder, printerWriter, printFilename)
+ 	if nulSepOutput {
+ 		printer.SetNulSepOutput(true)
+ 	}
+diff --git a/cmd/evaluate_sequence_command.go b/cmd/evaluate_sequence_command.go
+index 8bba767..5f005a6 100644
+--- a/cmd/evaluate_sequence_command.go
++++ b/cmd/evaluate_sequence_command.go
+@@ -104,7 +104,7 @@ func evaluateSequence(cmd *cobra.Command, args []string) (cmdError error) {
+ 		return err
+ 	}
+ 
+-	printer := yqlib.NewPrinter(encoder, printerWriter)
++	printer := yqlib.NewPrinter(encoder, printerWriter, printFilename)
+ 
+ 	if printNodeInfo {
+ 		printer = yqlib.NewNodeInfoPrinter(printerWriter)
+diff --git a/cmd/root.go b/cmd/root.go
+index 268ff16..2edb38e 100644
+--- a/cmd/root.go
++++ b/cmd/root.go
+@@ -99,6 +99,7 @@ yq -P -oy sample.json
+ 	}
+ 
+ 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "verbose mode")
++	rootCmd.PersistentFlags().BoolVarP(&printFilename, "print-filename", "H", false, "prefix each result with its source filename")
+ 	rootCmd.PersistentFlags().BoolVarP(&printNodeInfo, "debug-node-info", "", false, "debug node info")
+ 
+ 	rootCmd.PersistentFlags().BoolVarP(&outputToJSON, "tojson", "j", false, "(deprecated) output as json. Set indent to 0 to print json in one line.")
+diff --git a/cmd/utils.go b/cmd/utils.go
+index 0b37b3e..8916cfe 100644
+--- a/cmd/utils.go
++++ b/cmd/utils.go
+@@ -71,6 +71,10 @@ func handleBackwardsCompatibility() {
+ }
+ 
+ func validateCommandFlags(args []string) error {
++	if printFilename && (writeInplace || splitFileExp != "" || printNodeInfo) {
++		return fmt.Errorf("print-filename cannot be used with inplace, split-exp, or debug-node-info")
++	}
++
+ 	if writeInplace && (len(args) == 0 || args[0] == "-") {
+ 		return fmt.Errorf("write in place flag only applicable when giving an expression and at least one file")
+ 	}
+diff --git a/pkg/yqlib/printer.go b/pkg/yqlib/printer.go
+index 5c11e39..9e57424 100644
+--- a/pkg/yqlib/printer.go
++++ b/pkg/yqlib/printer.go
+@@ -27,10 +27,13 @@ type resultsPrinter struct {
+ 	treeNavigator     DataTreeNavigator
+ 	appendixReader    io.Reader
+ 	nulSepOutput      bool
++	printFilename     bool
+ }
+ 
+-func NewPrinter(encoder Encoder, printerWriter PrinterWriter) Printer {
++func NewPrinter(encoder Encoder, printerWriter PrinterWriter, printFilename ...bool) Printer {
++	showFilename := len(printFilename) > 0 && printFilename[0]
+ 	return &resultsPrinter{
++		printFilename:     showFilename,
+ 		encoder:           encoder,
+ 		printerWriter:     printerWriter,
+ 		firstTimePrinting: true,
+@@ -119,6 +122,12 @@ func (p *resultsPrinter) PrintResults(matchingNodes *list.List) error {
+ 			destination = tempBuffer
+ 		}
+ 
++		if p.printFilename {
++			if _, err := fmt.Fprintf(destination, "%s: ", mappedDoc.GetFilename()); err != nil {
++				return err
++			}
++		}
++
+ 		if err := p.encoder.PrintLeadingContent(destination, mappedDoc.LeadingContent); err != nil {
+ 			return err
+ 		}

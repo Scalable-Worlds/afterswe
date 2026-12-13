@@ -1,0 +1,308 @@
+diff --git a/docs/cli.md b/docs/cli.md
+index b1ff6dd..a832ca5 100644
+--- a/docs/cli.md
++++ b/docs/cli.md
+@@ -483,6 +483,7 @@ openspec list [options]
+ | `--specs` | List specs instead of changes |
+ | `--changes` | List changes (default) |
+ | `--sort <order>` | Sort by `recent` (default) or `name` |
++| `--search <text>` | Only changes whose name, goal, or affected areas contain every word in `<text>` (case-insensitive) |
+ | `--json` | Output as JSON |
+ 
+ **Examples:**
+@@ -491,6 +492,9 @@ openspec list [options]
+ # List all active changes
+ openspec list
+ 
++# Find changes by name, goal, or affected area
++openspec list --search auth
++
+ # List all specs
+ openspec list --specs
+ 
+diff --git a/src/cli/index.ts b/src/cli/index.ts
+index 5306e74..44c47ac 100644
+--- a/src/cli/index.ts
++++ b/src/cli/index.ts
+@@ -475,14 +475,18 @@ program
+   .option('--archived', 'Show only archived changes')
+   .option('--all', 'Show both active and archived changes')
+   .option('--sort <order>', 'Sort order: "recent" (default) or "name"', 'recent')
++  .option('--search <text>', 'Only changes whose name, goal, or affected areas contain every word in <text> (case-insensitive)')
+   .option('--json', 'Output as JSON (for programmatic use)')
+   .option('--store <id>', STORE_OPTION_DESCRIPTION)
+   .addOption(hiddenStorePathOption())
+-  .action(async (options?: { specs?: boolean; changes?: boolean; archived?: boolean; all?: boolean; sort?: string; json?: boolean; store?: string; storePath?: string }) => {
++  .action(async (options?: { specs?: boolean; changes?: boolean; archived?: boolean; all?: boolean; sort?: string; search?: string; json?: boolean; store?: string; storePath?: string }) => {
+     try {
+       if (options?.specs && (options.archived || options.all)) {
+         throw new Error('--archived and --all can only be used when listing changes.');
+       }
++      if (options?.specs && options.search) {
++        throw new Error('--search can only be used when listing changes.');
++      }
+       const [{ resolveRootForCommand, toRootOutput }, { ListCommand }] = await Promise.all([
+         import('../core/root-selection.js'),
+         import('../core/list.js'),
+@@ -505,6 +509,7 @@ program
+         json: options?.json,
+         archived: options?.archived,
+         all: options?.all,
++        search: options?.search,
+         ...(options?.json ? { root: toRootOutput(root) } : {}),
+       });
+     } catch (error) {
+diff --git a/src/core/completions/command-registry.ts b/src/core/completions/command-registry.ts
+index 601d08a..bbc3cd8 100644
+--- a/src/core/completions/command-registry.ts
++++ b/src/core/completions/command-registry.ts
+@@ -113,6 +113,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
+         takesValue: true,
+         values: ['recent', 'name'],
+       },
++      {
++        name: 'search',
++        description: 'Only changes whose name, goal, or affected areas contain every word (case-insensitive)',
++        takesValue: true,
++      },
+       COMMON_FLAGS.json,
+       COMMON_FLAGS.store,
+     ],
+diff --git a/src/core/list.ts b/src/core/list.ts
+index cbd8457..31ef613 100644
+--- a/src/core/list.ts
++++ b/src/core/list.ts
+@@ -1,5 +1,6 @@
+ import { promises as fs } from 'fs';
+ import path from 'path';
++import * as yaml from 'yaml';
+ import { getTaskProgressForChange, formatTaskStatus } from '../utils/task-progress.js';
+ import { readFileSync, type Dirent } from 'fs';
+ import { MarkdownParser } from './parsers/markdown-parser.js';
+@@ -10,6 +11,7 @@ import {
+   findNestedChanges,
+   type NestedChangeFinding,
+ } from '../utils/nested-change.js';
++import { sanitizeInline } from './references.js';
+ 
+ interface ChangeInfo {
+   name: string;
+@@ -19,6 +21,9 @@ interface ChangeInfo {
+   archived: boolean;
+   /** Set when the entry is a namespace folder rather than a change (#1846). */
+   nested?: string[];
++  /** From .openspec.yaml; absent when the file is missing or unreadable. */
++  goal?: string;
++  affectedAreas?: string[];
+ }
+ 
+ interface ListOptions {
+@@ -27,6 +32,46 @@ interface ListOptions {
+   root?: RootOutput;
+   archived?: boolean;
+   all?: boolean;
++  search?: string;
++}
++
++/** Longest goal shown in the text listing; the full goal is in --json. */
++const GOAL_DISPLAY_LENGTH = 60;
++
++/**
++ * Read the fields `list` shows from a change's .openspec.yaml. Deliberately
++ * lenient: a malformed or missing file just means no goal, so one bad change
++ * cannot hide the rest of the listing (validation reports the problem).
++ */
++function readChangeSummary(changePath: string): Pick<ChangeInfo, 'goal' | 'affectedAreas'> {
++  let parsed: unknown;
++  try {
++    parsed = yaml.parse(readFileSync(path.join(changePath, '.openspec.yaml'), 'utf-8'));
++  } catch {
++    return {};
++  }
++  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
++  const { goal, affected_areas: areas } = parsed as Record<string, unknown>;
++  const cleanGoal = typeof goal === 'string' ? goal.replace(/\s+/g, ' ').trim() : '';
++  const affectedAreas = Array.isArray(areas)
++    ? areas.filter((area): area is string => typeof area === 'string' && area.trim() !== '')
++    : [];
++  return {
++    ...(cleanGoal ? { goal: cleanGoal } : {}),
++    ...(affectedAreas.length > 0 ? { affectedAreas } : {}),
++  };
++}
++
++/**
++ * Case-insensitive match on name, goal and affected areas. Every
++ * whitespace-separated term must appear somewhere, so "auth token" finds a
++ * change whose goal mentions auth and whose name mentions token.
++ */
++function matchesSearch(change: ChangeInfo, terms: string[]): boolean {
++  const haystack = [change.name, change.goal ?? '', ...(change.affectedAreas ?? [])]
++    .join('\n')
++    .toLowerCase();
++  return terms.every((term) => haystack.includes(term));
+ }
+ 
+ function isMissingPathError(error: unknown): boolean {
+@@ -126,10 +171,15 @@ function formatRelativeTime(date: Date): string {
+ export class ListCommand {
+   async execute(targetPath: string = '.', mode: 'changes' | 'specs' = 'changes', options: ListOptions = {}): Promise<void> {
+     const { sort = 'recent', json = false, root, archived = false, all = false } = options;
++    const searchTerms = (options.search ?? '').toLowerCase().split(/\s+/).filter(Boolean);
++    const searching = searchTerms.length > 0;
+ 
+     if (mode === 'specs' && (archived || all)) {
+       throw new Error('--archived and --all can only be used when listing changes.');
+     }
++    if (mode === 'specs' && searching) {
++      throw new Error('--search can only be used when listing changes.');
++    }
+ 
+     if (mode === 'changes') {
+       const changesDir = path.join(targetPath, 'openspec', 'changes');
+@@ -183,27 +233,32 @@ export class ListCommand {
+           archived: changeDir.archived,
+           ...(!changeDir.archived && nestedByName.has(changeDir.name)
+             ? { nested: nestedByName.get(changeDir.name)!.nested }
+-            : {})
++            : {}),
++          ...readChangeSummary(changePath)
+         });
+       }
+ 
++      const visible = searching ? changes.filter((change) => matchesSearch(change, searchTerms)) : changes;
++
+       // Sort by preference (default: recent first)
+       if (sort === 'recent') {
+-        changes.sort((a, b) => b.lastModified.getTime() - a.lastModified.getTime());
++        visible.sort((a, b) => b.lastModified.getTime() - a.lastModified.getTime());
+       } else {
+-        changes.sort((a, b) => a.name.localeCompare(b.name));
++        visible.sort((a, b) => a.name.localeCompare(b.name));
+       }
+ 
+       // JSON output for programmatic use
+       if (json) {
+-        const jsonOutput = changes.map(c => ({
++        const jsonOutput = visible.map(c => ({
+           name: c.name,
+           completedTasks: c.completedTasks,
+           totalTasks: c.totalTasks,
+           lastModified: c.lastModified.toISOString(),
+           status: c.totalTasks === 0 ? 'no-tasks' : c.completedTasks === c.totalTasks ? 'complete' : 'in-progress',
+           ...(includeArchived ? { archived: c.archived } : {}),
+-          ...(c.nested ? { nested: c.nested } : {})
++          ...(c.nested ? { nested: c.nested } : {}),
++          ...(c.goal ? { goal: c.goal } : {}),
++          ...(c.affectedAreas ? { affectedAreas: c.affectedAreas } : {})
+         }));
+         // Additive: the entries keep their shape so existing consumers are
+         // unaffected, and the nesting is reported alongside them.
+@@ -222,9 +277,12 @@ export class ListCommand {
+       }
+ 
+       // Display results
++      if (visible.length === 0) {
++        console.log(`No changes match "${sanitizeInline(options.search ?? '', 100)}".`);
++      }
+       const groups = [
+-        { heading: 'Changes:', changes: changes.filter(change => !change.archived) },
+-        { heading: 'Archived Changes:', changes: changes.filter(change => change.archived) }
++        { heading: 'Changes:', changes: visible.filter(change => !change.archived) },
++        { heading: 'Archived Changes:', changes: visible.filter(change => change.archived) }
+       ].filter(group => group.changes.length > 0);
+       for (const [index, group] of groups.entries()) {
+         if (index > 0) console.log('');
+@@ -237,7 +295,8 @@ export class ListCommand {
+             ? 'not a change'
+             : formatTaskStatus({ total: change.totalTasks, completed: change.completedTasks });
+           const timeAgo = formatRelativeTime(change.lastModified);
+-          console.log(`${padding}${paddedName}     ${status.padEnd(12)}  ${timeAgo}`);
++          const goal = change.goal ? `  ${sanitizeInline(change.goal, GOAL_DISPLAY_LENGTH)}` : '';
++          console.log(`${padding}${paddedName}     ${status.padEnd(12)}  ${timeAgo}${goal}`);
+         }
+       }
+       for (const finding of nestedFindings) {
+diff --git a/test/core/list.test.ts b/test/core/list.test.ts
+index c685079..2920898 100644
+--- a/test/core/list.test.ts
++++ b/test/core/list.test.ts
+@@ -666,4 +666,78 @@ Regular text that should be ignored
+       ]);
+     }, 60_000);
+   });
++
++  describe('goal and search', () => {
++    async function writeChange(name: string, metadata?: string): Promise<void> {
++      const changeDir = path.join(tempDir, 'openspec', 'changes', name);
++      await fs.mkdir(changeDir, { recursive: true });
++      await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Done\n');
++      if (metadata !== undefined) {
++        await fs.writeFile(path.join(changeDir, '.openspec.yaml'), metadata);
++      }
++    }
++
++    beforeEach(async () => {
++      await writeChange('add-token-refresh', 'schema: spec-driven\ngoal: Rotate   OAuth tokens before expiry\naffected_areas:\n  - auth\n  - api\n');
++      await writeChange('fix-invoice-rounding', 'schema: spec-driven\ngoal: Round line items to cents\naffected_areas:\n  - billing\n');
++      await writeChange('bare-change');
++      await writeChange('broken-metadata', 'goal: [unterminated\n');
++    });
++
++    it('shows the goal on each row, collapsed to one line', async () => {
++      await new ListCommand().execute(tempDir, 'changes', { sort: 'name' });
++
++      expect(logOutput.join('\n')).toContain('add-token-refresh');
++      expect(logOutput.find((line) => line.includes('add-token-refresh'))).toMatch(/Rotate OAuth tokens before expiry$/);
++      expect(logOutput.find((line) => line.includes('bare-change'))).toMatch(/just now$/);
++    });
++
++    it('does not let one unreadable .openspec.yaml hide other changes', async () => {
++      await new ListCommand().execute(tempDir, 'changes', { sort: 'name' });
++
++      expect(logOutput.some((line) => line.includes('broken-metadata'))).toBe(true);
++      expect(logOutput.some((line) => line.includes('fix-invoice-rounding'))).toBe(true);
++    });
++
++    it('filters by name, goal and affected areas, case-insensitively', async () => {
++      await new ListCommand().execute(tempDir, 'changes', { search: 'OAUTH' });
++      expect(logOutput.some((line) => line.includes('add-token-refresh'))).toBe(true);
++      expect(logOutput.some((line) => line.includes('fix-invoice-rounding'))).toBe(false);
++
++      logOutput = [];
++      await new ListCommand().execute(tempDir, 'changes', { search: 'billing' });
++      expect(logOutput.some((line) => line.includes('fix-invoice-rounding'))).toBe(true);
++      expect(logOutput.some((line) => line.includes('add-token-refresh'))).toBe(false);
++    });
++
++    it('requires every search word to match', async () => {
++      await new ListCommand().execute(tempDir, 'changes', { search: 'auth refresh' });
++      expect(logOutput.some((line) => line.includes('add-token-refresh'))).toBe(true);
++
++      logOutput = [];
++      await new ListCommand().execute(tempDir, 'changes', { search: 'auth billing' });
++      expect(logOutput).toEqual(['No changes match "auth billing".']);
++    });
++
++    it('reports no matches in JSON as an empty list', async () => {
++      await new ListCommand().execute(tempDir, 'changes', { search: 'nothing-like-this', json: true });
++
++      const parsed = JSON.parse(logOutput.join('\n'));
++      expect(parsed.changes).toEqual([]);
++    });
++
++    it('adds goal and affectedAreas to JSON output when present', async () => {
++      await new ListCommand().execute(tempDir, 'changes', { search: 'add-token', json: true });
++
++      const [change] = JSON.parse(logOutput.join('\n')).changes;
++      expect(change.goal).toBe('Rotate OAuth tokens before expiry');
++      expect(change.affectedAreas).toEqual(['auth', 'api']);
++    });
++
++    it('rejects --search when listing specs', async () => {
++      await expect(
++        new ListCommand().execute(tempDir, 'specs', { search: 'auth' })
++      ).rejects.toThrow('--search can only be used when listing changes.');
++    });
++  });
+ });

@@ -1,0 +1,13 @@
+diff --git a/@commitlint/cli/src/cli.ts b/@commitlint/cli/src/cli.ts
+index 3fb75a7..016a28f 100644
+--- a/@commitlint/cli/src/cli.ts
++++ b/@commitlint/cli/src/cli.ts
+@@ -565,7 +565,7 @@ function loadFormatter(config: QualifiedConfig, flags: CliFlags): Promise<Format
+ 		return dynamicImport<Formatter>(modulePath);
+ 	}
+ 
+-	throw new Error(`Using format ${moduleName}, but cannot find the module.`);
++	throw new Error(`Using format ${moduleName}, but there is no such module.`);
+ }
+ 
+ // Catch unhandled rejections globally

@@ -1,0 +1,327 @@
+{
+  "version": 2,
+  "atuin/linux/amd64": {
+    "tag": "v18.4.0",
+    "updated_at": "2026-10-31T21:00:00",
+    "sha256": "ff34ba126291351fd77bb8ebc29fd706de477864ee34d7adc51fd1982c59cc1d",
+    "url": "https://github.com/atuinsh/atuin/releases/download/v18.4.0/atuin-linux-amd64.tar.gz"
+  },
+  "bat/linux/amd64": {
+    "tag": "v0.25.0",
+    "updated_at": "2026-10-02T19:40:00",
+    "sha256": "bfc3bbac82e68948f3d6acc9ee70bdec91748d8d0aed7bbf3f565db2b8ad2b58",
+    "url": "https://github.com/sharkdp/bat/releases/download/v0.25.0/bat-linux-amd64.tar.gz"
+  },
+  "bat/linux/arm64": {
+    "tag": "v0.25.0",
+    "updated_at": "2026-10-02T19:40:05",
+    "sha256": "66cd060714f2a7d8beb25e9a0e6adb49af7ef6feebd2192a7f2117a850deb2fe",
+    "url": "https://github.com/sharkdp/bat/releases/download/v0.25.0/bat-linux-arm64.tar.gz"
+  },
+  "bat/macos/arm64": {
+    "tag": "v0.24.0",
+    "updated_at": "2026-03-14T07:05:00",
+    "sha256": "fce6a97e97e45eb2e2125d3956e9c4aa00a5dc30bd43e2f39191f28a53fb1d1d",
+    "url": "https://github.com/sharkdp/bat/releases/download/v0.24.0/bat-macos-arm64.tar.gz"
+  },
+  "bottom/linux/amd64": {
+    "tag": "0.10.2",
+    "updated_at": "2026-01-20T14:30:00",
+    "sha256": "6832ce278b7bec638a8ccda8b4a3fe2492bec88c036a1ba3ce525edeb3547b22",
+    "url": "https://github.com/ClementTsang/bottom/releases/download/0.10.2/bottom-linux-amd64.tar.gz"
+  },
+  "delta/linux/amd64": {
+    "tag": "0.18.2",
+    "updated_at": "2025-11-05T11:11:11",
+    "sha256": "1a5a58314b5fd243519146db971db72d483cf514a886ff74f1007abc400a30f8",
+    "url": "https://github.com/dandavison/delta/releases/download/0.18.2/delta-linux-amd64.tar.gz"
+  },
+  "direnv/linux/amd64": {
+    "tag": "v2.35.0",
+    "updated_at": "2026-04-22T10:00:00",
+    "sha256": "7a9e392c7d85803324cb5f0850e7ca514f7ca8bec7885cdd26a0d0e4ccb461dd",
+    "url": "https://github.com/direnv/direnv/releases/download/v2.35.0/direnv-linux-amd64.tar.gz"
+  },
+  "direnv/linux/arm64": {
+    "tag": "v2.35.0",
+    "updated_at": "2026-04-22T10:00:01",
+    "sha256": "5baac21778644266566c7079190609141d0639f5aecd6016b0cb09cf2a5c128c",
+    "url": "https://github.com/direnv/direnv/releases/download/v2.35.0/direnv-linux-arm64.tar.gz"
+  },
+  "direnv/macos/arm64": {
+    "tag": "v2.35.0",
+    "updated_at": "2026-04-22T10:00:02",
+    "sha256": "1f4307595c57f3755084fbb744498ca6c1b097ed6c3e9733dbb361ce4af3e685",
+    "url": "https://github.com/direnv/direnv/releases/download/v2.35.0/direnv-macos-arm64.tar.gz"
+  },
+  "duf/linux/amd64": {
+    "tag": "v0.8.1",
+    "updated_at": "2025-03-01T12:00:00",
+    "sha256": "8a0fad212dadc8b6d79f3aef4837de434268f3ddec33450bd949c8b8015abea4",
+    "url": "https://github.com/muesli/duf/releases/download/v0.8.1/duf-linux-amd64.tar.gz"
+  },
+  "duf/linux/arm64": {
+    "tag": "v0.8.1",
+    "updated_at": "2025-03-01T12:00:02",
+    "sha256": "08252f27de85bcb01afcda65a48491d9f0bca58b79d3533fd2c08bd4155761b4",
+    "url": "https://github.com/muesli/duf/releases/download/v0.8.1/duf-linux-arm64.tar.gz"
+  },
+  "duf/macos/arm64": {
+    "tag": "v0.8.1",
+    "updated_at": "2025-03-01T12:00:04",
+    "sha256": "9810a647d14be8867b35ddab37f02757920744d518234bed85d28ff24ac8dc67",
+    "url": "https://github.com/muesli/duf/releases/download/v0.8.1/duf-macos-arm64.tar.gz"
+  },
+  "dust/linux/amd64": {
+    "tag": "v1.1.1",
+    "updated_at": "2025-07-07T07:07:07",
+    "sha256": "4f6a8358719b7206224a53313a3194b7892869f9fdd2393b76ca10dcf46ce3f7",
+    "url": "https://github.com/bootandy/dust/releases/download/v1.1.1/dust-linux-amd64.tar.gz"
+  },
+  "exa/linux/amd64": {
+    "tag": "v0.10.1",
+    "updated_at": "2025-02-02T02:02:02",
+    "sha256": "5d6677c80ca1c2b52b1b775ffef47ce1cee67daea3d8b43b678f69b7ea757d58",
+    "url": "https://github.com/ogham/exa/releases/download/v0.10.1/exa-linux-amd64.tar.gz"
+  },
+  "eza/linux/amd64": {
+    "tag": "v0.20.21",
+    "updated_at": "2026-02-10T16:20:00",
+    "sha256": "7b294a80c3a140a5bc60a0efe2fed8f39a43dd78724207def54c172472effb7a",
+    "url": "https://github.com/eza-community/eza/releases/download/v0.20.21/eza-linux-amd64.tar.gz"
+  },
+  "eza/linux/arm64": {
+    "tag": "v0.20.21",
+    "updated_at": "2026-02-10T16:20:04",
+    "sha256": "7a0c66a79a79d50e4a3eb0e80d5674a72da99b3ebd57e98211795db33b7d7c61",
+    "url": "https://github.com/eza-community/eza/releases/download/v0.20.21/eza-linux-arm64.tar.gz"
+  },
+  "fd/linux/amd64": {
+    "tag": "v10.2.0",
+    "updated_at": "2026-09-18T12:00:00",
+    "sha256": "a57881e09bbb69e5dae021542135dc9ba40f65e24f32a8fd30f9ec8691a5791c",
+    "url": "https://github.com/sharkdp/fd/releases/download/v10.2.0/fd-linux-amd64.tar.gz"
+  },
+  "fd/linux/arm64": {
+    "tag": "v10.2.0",
+    "updated_at": "2026-09-18T12:00:03",
+    "sha256": "18a22b3b4ecc34089258d138cf56326754b85bc396def245c7f93ef674181600",
+    "url": "https://github.com/sharkdp/fd/releases/download/v10.2.0/fd-linux-arm64.tar.gz"
+  },
+  "fd/macos/arm64": {
+    "tag": "v10.2.0",
+    "updated_at": "2026-09-18T12:00:06",
+    "sha256": "9fd5433127fe111c1afa7a36e8b21298e30e2fa4b830c1e92cb1c13fbd5069f3",
+    "url": "https://github.com/sharkdp/fd/releases/download/v10.2.0/fd-macos-arm64.tar.gz"
+  },
+  "fzf/linux/amd64": {
+    "tag": "v0.60.3",
+    "updated_at": "2026-11-21T22:30:10",
+    "sha256": "49a39746a56c62748ba4e964fc90d098188e9cffa16fdbd4f23515d830f06fc6",
+    "url": "https://github.com/junegunn/fzf/releases/download/v0.60.3/fzf-linux-amd64.tar.gz"
+  },
+  "fzf/linux/arm64": {
+    "tag": "v0.60.3",
+    "updated_at": "2026-11-21T22:30:12",
+    "sha256": "bae0bc95a913f93ed78b36f1d90b1f49544774a041e4fdc7059fbfb931cf839e",
+    "url": "https://github.com/junegunn/fzf/releases/download/v0.60.3/fzf-linux-arm64.tar.gz"
+  },
+  "fzf/macos/arm64": {
+    "tag": "v0.60.3",
+    "updated_at": "2026-11-21T22:30:15",
+    "sha256": "dc2c32ce8a062d11a3b388f8d48fbca65428d38bea27c493117d7a3f9bc21b49",
+    "url": "https://github.com/junegunn/fzf/releases/download/v0.60.3/fzf-macos-arm64.tar.gz"
+  },
+  "gh/linux/amd64": {
+    "tag": "v2.67.0",
+    "updated_at": "2026-09-30T23:59:59",
+    "sha256": "93d704dcca5854a5373f5e8cce528e4f740f92718e1288ee545eb96ed4483d20",
+    "url": "https://github.com/cli/cli/releases/download/v2.67.0/gh-linux-amd64.tar.gz"
+  },
+  "gh/linux/arm64": {
+    "tag": "v2.67.0",
+    "updated_at": "2026-10-01T00:00:03",
+    "sha256": "c6793ea02fed14d6f4b56be4cba1077bc85e45a70ee8ce4f37d541c1c43f037c",
+    "url": "https://github.com/cli/cli/releases/download/v2.67.0/gh-linux-arm64.tar.gz"
+  },
+  "gh/macos/arm64": {
+    "tag": "v2.67.0",
+    "updated_at": "2026-10-01T00:00:07",
+    "sha256": "c57f3b99301f9875a76a59f1285b7353fba34df407d69c9934dbdf36e0e4640a",
+    "url": "https://github.com/cli/cli/releases/download/v2.67.0/gh-macos-arm64.tar.gz"
+  },
+  "hyperfine/macos/arm64": {
+    "tag": "v1.19.0",
+    "updated_at": "2025-12-24T18:00:00",
+    "sha256": "5ec0b12100e0757391831424ea5cfe6d9d2e5829125eb93cb627f1ce406bb455",
+    "url": "https://github.com/sharkdp/hyperfine/releases/download/v1.19.0/hyperfine-macos-arm64.tar.gz"
+  },
+  "jq/linux/amd64": {
+    "tag": "jq-1.7.1",
+    "updated_at": "2026-05-05T05:05:05",
+    "sha256": "70b2848983ea7f3c14af4f512b65597a520cf2edd9468766684d1ea5446acd0b",
+    "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64.tar.gz"
+  },
+  "jq/linux/arm64": {
+    "tag": "jq-1.7.1",
+    "updated_at": "2026-05-05T05:05:06",
+    "sha256": "ee668d6e2992c06850038d77399c6aeae65bf1021559cffe822bba604c7feb2d",
+    "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-arm64.tar.gz"
+  },
+  "jq/macos/arm64": {
+    "tag": "jq-1.7",
+    "updated_at": "2025-01-15T09:30:00",
+    "sha256": "2745af02755438bd0f1d0fb200e02cd919fb7d38e001dc9942c6306d86146e74",
+    "url": "https://github.com/jqlang/jq/releases/download/jq-1.7/jq-macos-arm64.tar.gz"
+  },
+  "just/linux/amd64": {
+    "tag": "1.39.0",
+    "updated_at": "2026-03-03T03:03:03",
+    "sha256": "3259e2c2a339e8dda3e6e93a3b241d6ffc722408993f47a60de8182e64549813",
+    "url": "https://github.com/casey/just/releases/download/1.39.0/just-linux-amd64.tar.gz"
+  },
+  "just/linux/arm64": {
+    "tag": "1.39.0",
+    "updated_at": "2026-03-03T03:03:05",
+    "sha256": "7a378989116e3335f6ea65a01a1a63c0ac66d3df7a61858be58a07ab8135195d",
+    "url": "https://github.com/casey/just/releases/download/1.39.0/just-linux-arm64.tar.gz"
+  },
+  "lazygit/linux/amd64": {
+    "tag": "v0.48.0",
+    "updated_at": "2026-08-08T08:08:08",
+    "sha256": "8e9d874d1ed3b042d8decd81284ade1e7eab19fd662446b532f2a915287d4ac7",
+    "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.48.0/lazygit-linux-amd64.tar.gz"
+  },
+  "lazygit/macos/arm64": {
+    "tag": "v0.48.0",
+    "updated_at": "2026-08-08T08:09:00",
+    "sha256": "5a352353edc5af2ad1af05f480b2fa2523e87adcafeb8388d5591079a40e1317",
+    "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.48.0/lazygit-macos-arm64.tar.gz"
+  },
+  "neovim/linux/amd64": {
+    "tag": "v0.10.4",
+    "updated_at": "2026-02-28T20:00:00",
+    "sha256": "31e8c8b1be0c0855be89a62f12b9eba1ece4188ec66965888e86734de28b248c",
+    "url": "https://github.com/neovim/neovim/releases/download/v0.10.4/neovim-linux-amd64.tar.gz"
+  },
+  "neovim/linux/arm64": {
+    "tag": "v0.10.4",
+    "updated_at": "2026-02-28T20:00:05",
+    "sha256": "a2c71f41eb1f19b8ef8e2d08d72c7ef2d5fdfe1728de48e72cb758a51f354703",
+    "url": "https://github.com/neovim/neovim/releases/download/v0.10.4/neovim-linux-arm64.tar.gz"
+  },
+  "neovim/macos/arm64": {
+    "tag": "v0.10.4",
+    "updated_at": "2026-02-28T20:00:09",
+    "sha256": "844a7e639c0566492de67e2f22e048df03a5903246fb1c044e7180a7564b395c",
+    "url": "https://github.com/neovim/neovim/releases/download/v0.10.4/neovim-macos-arm64.tar.gz"
+  },
+  "ripgrep/linux/amd64": {
+    "tag": "14.1.1",
+    "updated_at": "2026-11-30T08:15:42.123456",
+    "sha256": "045b7db19f0c6805c44b74590976c28cd1d3fbe7f4a73b8f2d24ee612d089f11",
+    "url": "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-linux-amd64.tar.gz"
+  },
+  "ripgrep/linux/arm64": {
+    "tag": "14.1.1",
+    "updated_at": "2026-11-30T08:15:44.501002",
+    "sha256": "f458a24e509d8d918426da6a929bc720392bef54cb128dbf82bedb33ba9e51de",
+    "url": "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-linux-arm64.tar.gz"
+  },
+  "ripgrep/macos/arm64": {
+    "tag": "14.1.1",
+    "updated_at": "2026-11-30T08:15:47.900311",
+    "sha256": "30f0fda59e3310d5b67d6001db5df6e079027fcb57e5ad7727558e8c0d9fca27",
+    "url": "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-macos-arm64.tar.gz"
+  },
+  "ruff/linux/amd64": {
+    "tag": "0.9.10",
+    "updated_at": "2026-11-25T06:31:00",
+    "sha256": "ea51978964a3244692b1362908bba4fbcd8d103002af59af7d57e67cb68b877d",
+    "url": "https://github.com/astral-sh/ruff/releases/download/0.9.10/ruff-linux-amd64.tar.gz"
+  },
+  "ruff/linux/arm64": {
+    "tag": "0.9.10",
+    "updated_at": "2026-11-25T06:31:02",
+    "sha256": "573f4556f3c800ab2b95423e31111ebf9e4291b6b8a61615d76dd7b56202e099",
+    "url": "https://github.com/astral-sh/ruff/releases/download/0.9.10/ruff-linux-arm64.tar.gz"
+  },
+  "ruff/macos/arm64": {
+    "tag": "0.9.10",
+    "updated_at": "2026-11-25T06:31:04",
+    "sha256": "252310c64c44dcf710ec7483d808c40a45b00722724685ebee63f2155cd61b1d",
+    "url": "https://github.com/astral-sh/ruff/releases/download/0.9.10/ruff-macos-arm64.tar.gz"
+  },
+  "starship/linux/amd64": {
+    "tag": "v1.22.1",
+    "updated_at": "2026-07-15T13:45:00",
+    "sha256": "4653d29092f1a5720fca2bd6f570e9cdbee1e897dfb6a201b19c7f609f80dddf",
+    "url": "https://github.com/starship/starship/releases/download/v1.22.1/starship-linux-amd64.tar.gz"
+  },
+  "starship/linux/arm64": {
+    "tag": "v1.22.1",
+    "updated_at": "2026-07-15T13:45:03",
+    "sha256": "269b416a41abe470730906d201d3eeb6e346406c7445e2cf558c195f4b0ce62a",
+    "url": "https://github.com/starship/starship/releases/download/v1.22.1/starship-linux-arm64.tar.gz"
+  },
+  "starship/macos/arm64": {
+    "tag": "v1.22.1",
+    "updated_at": "2026-07-15T13:45:06",
+    "sha256": "015bfae64b1bb6e582f9c3e8c0b62641ae63e5840b2c96ed9c75b4da9faff627",
+    "url": "https://github.com/starship/starship/releases/download/v1.22.1/starship-macos-arm64.tar.gz"
+  },
+  "tealdeer/linux/arm64": {
+    "tag": "v1.7.1",
+    "updated_at": "2026-04-01T08:00:00",
+    "sha256": "a82b0b68dfa2273f9ad6133a6c9ddfda49244cdbbd46cad0ab00eb12528391e4",
+    "url": "https://github.com/tealdeer-rs/tealdeer/releases/download/v1.7.1/tealdeer-linux-arm64.tar.gz"
+  },
+  "tealdeer/macos/arm64": {
+    "tag": "v1.7.1",
+    "updated_at": "2026-04-01T08:00:02",
+    "sha256": "96e1c3c7809e932b188a7fdc19a08938a7a0896f9f7e822c0e48eefb047dfdeb",
+    "url": "https://github.com/tealdeer-rs/tealdeer/releases/download/v1.7.1/tealdeer-macos-arm64.tar.gz"
+  },
+  "uv/linux/amd64": {
+    "tag": "0.6.5",
+    "updated_at": "2026-11-25T06:30:00",
+    "sha256": "e09769a64d6b59fb286d4ef37a00fd46ef24417563ad75814183328b79f7370a",
+    "url": "https://github.com/astral-sh/uv/releases/download/0.6.5/uv-linux-amd64.tar.gz"
+  },
+  "uv/linux/arm64": {
+    "tag": "0.6.5",
+    "updated_at": "2026-11-25T06:30:02",
+    "sha256": "78e4a874c06650d73ca60d43b3f08b1e2440c615f77c7d906a6acf4b2336c9de",
+    "url": "https://github.com/astral-sh/uv/releases/download/0.6.5/uv-linux-arm64.tar.gz"
+  },
+  "uv/macos/arm64": {
+    "tag": "0.6.5",
+    "updated_at": "2026-11-25T06:30:04",
+    "sha256": "584e0a661ff08b18a99272f05424ee32d4617a834ada391e8e8ea52dc708ed3b",
+    "url": "https://github.com/astral-sh/uv/releases/download/0.6.5/uv-macos-arm64.tar.gz"
+  },
+  "yq/linux/amd64": {
+    "tag": "v4.45.1",
+    "updated_at": "2026-11-28T17:00:00",
+    "sha256": "c24b1e2b223c17e21d09edb89e570f75a4adb11190c20211b9e4aed025d23006",
+    "url": "https://github.com/mikefarah/yq/releases/download/v4.45.1/yq-linux-amd64.tar.gz"
+  },
+  "zoxide/linux/amd64": {
+    "tag": "v0.9.7",
+    "updated_at": "2026-06-01T09:00:00",
+    "sha256": "eb758e74f64385f5129307b59a331931dc134a2f910e3ffbdd72b133ed4d0b1f",
+    "url": "https://github.com/ajeetdsouza/zoxide/releases/download/v0.9.7/zoxide-linux-amd64.tar.gz"
+  },
+  "zoxide/linux/arm64": {
+    "tag": "v0.9.7",
+    "updated_at": "2026-06-01T09:00:02",
+    "sha256": "92bcc262e94fbf5d71f4ac67746c811a1e49f03fe13d772fd68cfd8a9998f614",
+    "url": "https://github.com/ajeetdsouza/zoxide/releases/download/v0.9.7/zoxide-linux-arm64.tar.gz"
+  },
+  "zoxide/macos/arm64": {
+    "tag": "v0.9.7",
+    "updated_at": "2026-06-01T09:00:04",
+    "sha256": "680988fd8a8190df8590645fc5146a0e5e51f2a346a48cdd476b43de7d1615f5",
+    "url": "https://github.com/ajeetdsouza/zoxide/releases/download/v0.9.7/zoxide-macos-arm64.tar.gz"
+  }
+}

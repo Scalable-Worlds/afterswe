@@ -1,0 +1,13 @@
+diff --git a/src/specify_cli/__init__.py b/src/specify_cli/__init__.py
+index 5651ac7..750bee7 100644
+--- a/src/specify_cli/__init__.py
++++ b/src/specify_cli/__init__.py
+@@ -2012,7 +2012,7 @@ def extension_search(
+             console.print(f"  {ext['description']}")
+ 
+             # Metadata
+-            console.print(f"\n  [dim]Author:[/dim] {ext.get('author', 'Unknown')}")
++            console.print(f"\n  [dim]Author:[/dim] {ext.get('author', 'Unknown')} [dim]|[/dim] [dim]License:[/dim] {ext.get('license', 'Unknown')}")
+             if ext.get('tags'):
+                 tags_str = ", ".join(ext['tags'])
+                 console.print(f"  [dim]Tags:[/dim] {tags_str}")

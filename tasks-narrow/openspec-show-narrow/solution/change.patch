@@ -1,0 +1,142 @@
+diff --git a/.changeset/show-change-task-progress.md b/.changeset/show-change-task-progress.md
+new file mode 100644
+index 0000000..8aadbb6
+--- /dev/null
++++ b/.changeset/show-change-task-progress.md
+@@ -0,0 +1,7 @@
++---
++"@fission-ai/openspec": minor
++---
++
++### New Features
++
++- **`openspec show <change>` now starts with a task-progress line.** The first line reads `Tasks: 3/7 done` (or `Tasks: none yet`), followed by the proposal as before. JSON output is unchanged.
+diff --git a/src/commands/change.ts b/src/commands/change.ts
+index f83364e..6a9a80f 100644
+--- a/src/commands/change.ts
++++ b/src/commands/change.ts
+@@ -85,7 +85,7 @@ export class ChangeCommand {
+ 
+   /**
+    * Show a change proposal.
+-   * - Text mode: raw markdown passthrough (no filters)
++   * - Text mode: a "Tasks: N/M done" progress line, then the raw proposal markdown (no filters)
+    * - JSON mode: minimal object with deltas; --deltas-only returns same object with filtered deltas
+    *   Note: --requirements-only is deprecated alias for --deltas-only
+    * - --diff: per-requirement diffs of the delta specs against the main specs,
+@@ -184,6 +184,7 @@ export class ChangeCommand {
+     } else {
+       FileSystemUtils.assertPathWithin(changeDir, proposalPath);
+       const content = await fs.readFile(proposalPath, 'utf-8');
++      console.log(await this.formatTaskProgressLine(changesPath, changeName));
+       console.log(content);
+ 
+       if (options?.diff) {
+@@ -192,6 +193,26 @@ export class ChangeCommand {
+     }
+   }
+ 
++  /**
++   * One-line summary of how far a change is, printed ahead of the proposal in
++   * `show` text mode. Uses the same tracked-tasks resolution as `list` and
++   * `status`. Progress is a convenience header, so a schema whose task glob
++   * cannot be resolved must not stop the proposal from being shown.
++   */
++  private async formatTaskProgressLine(changesPath: string, changeName: string): Promise<string> {
++    try {
++      const { total, completed } = await getTaskProgressForChange(
++        changesPath,
++        changeName,
++        this.rootPath ?? process.cwd()
++      );
++      if (total === 0) return 'Tasks: none yet';
++      return `Tasks: ${completed}/${total} done`;
++    } catch {
++      return 'Tasks: unknown (could not resolve task files)';
++    }
++  }
++
+   /**
+    * Read every delta spec under the change and pair each requirement with its
+    * counterpart in the main spec. Text mode and JSON mode both render from this
+diff --git a/test/commands/show-diff.test.ts b/test/commands/show-diff.test.ts
+index 9c10a33..614b2b9 100644
+--- a/test/commands/show-diff.test.ts
++++ b/test/commands/show-diff.test.ts
+@@ -147,16 +147,18 @@ describe('openspec show --diff', () => {
+     expect(output).toContain('The system SHALL support MFA via TOTP.');
+   });
+ 
+-  it('text mode: without --diff the output is the proposal, unchanged', async () => {
++  it('text mode: without --diff the output is the progress line then the proposal, unchanged', async () => {
+     const output = run(['show', 'auth-update', '--type', 'change']);
+     const proposal = await fs.readFile(
+       path.join(changesDir, 'auth-update', 'proposal.md'),
+       'utf-8'
+     );
+ 
+-    // `show <change>` stays a raw proposal passthrough: --diff is additive, so
+-    // anything already parsing this output keeps seeing exactly what it saw.
+-    expect(output.trimEnd()).toBe(proposal.trimEnd());
++    // `show <change>` prints one task-progress line, then the proposal verbatim.
++    // --diff is additive: without it nothing follows the proposal.
++    const [firstLine, ...rest] = output.split('\n');
++    expect(firstLine).toMatch(/^Tasks: /);
++    expect(rest.join('\n').trimEnd()).toBe(proposal.trimEnd());
+     expect(output).not.toContain('Specifications Changed');
+   });
+ 
+diff --git a/test/commands/show.test.ts b/test/commands/show.test.ts
+index bc105e0..def9aa3 100644
+--- a/test/commands/show.test.ts
++++ b/test/commands/show.test.ts
+@@ -221,6 +221,24 @@ describe('top-level show command', () => {
+     }
+   });
+ 
++  it('prints task progress as the first line of a change in text mode', async () => {
++    const plain = spawnSync('node', [openspecBin, 'show', 'demo'], { encoding: 'utf-8', cwd: testDir });
++    expect(plain.status).toBe(0);
++    expect(plain.stdout.split('\n')[0]).toBe('Tasks: none yet');
++    expect(plain.stdout).toContain('# Change: Demo');
++
++    await fs.writeFile(
++      path.join(changesDir, 'demo', 'tasks.md'),
++      `## 1. Work\n- [x] 1.1 First\n- [ ] 1.2 Second\n- [x] 1.3 Third\n`,
++      'utf-8'
++    );
++    const res = spawnSync('node', [openspecBin, 'show', 'demo'], { encoding: 'utf-8', cwd: testDir });
++    expect(res.status).toBe(0);
++    const lines = res.stdout.split('\n');
++    expect(lines[0]).toBe('Tasks: 2/3 done');
++    expect(lines[1]).toBe('# Change: Demo');
++  });
++
+   it('prints nearest matches when not found', () => {
+     const originalCwd = process.cwd();
+     try {
+diff --git a/test/commands/store-root-selection.test.ts b/test/commands/store-root-selection.test.ts
+index 8f3be9a..af58b07 100644
+--- a/test/commands/store-root-selection.test.ts
++++ b/test/commands/store-root-selection.test.ts
+@@ -425,7 +425,7 @@ operations:
+   });
+ 
+   describe('human output and stdout purity', () => {
+-    it('keeps show stdout as the raw markdown payload', async () => {
++    it('keeps show stdout as the progress line plus the raw markdown payload', async () => {
+       createChange(storeRoot, 'store-change');
+ 
+       const result = await runCLI(['show', 'store-change', '--store', 'team-context'], {
+@@ -433,7 +433,10 @@ operations:
+         env,
+       });
+       expect(result.exitCode).toBe(0);
+-      expect(result.stdout.startsWith('## Why')).toBe(true);
++      const [firstLine, ...rest] = result.stdout.split('\n');
++      // Progress comes from the store's tasks.md, not the cwd repo.
++      expect(firstLine).toBe('Tasks: 1/1 done');
++      expect(rest.join('\n').startsWith('## Why')).toBe(true);
+       expect(result.stderr).toContain(`Using OpenSpec root: team-context (${storeRoot})`);
+     });
+ 

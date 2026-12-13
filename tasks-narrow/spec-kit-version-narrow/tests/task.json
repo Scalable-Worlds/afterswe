@@ -1,0 +1,7 @@
+{
+ "task": "spec-kit-version-narrow",
+ "project": "spec-kit",
+ "command": "version",
+ "request": "narrow",
+ "k": 1
+}

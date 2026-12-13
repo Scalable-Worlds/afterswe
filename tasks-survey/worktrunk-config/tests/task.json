@@ -1,0 +1,7 @@
+{
+ "task": "worktrunk-config",
+ "project": "worktrunk",
+ "command": "config",
+ "request": "open",
+ "k": 1
+}

@@ -1,0 +1,87 @@
+diff --git a/internal/chezmoi/gitdiffsystem.go b/internal/chezmoi/gitdiffsystem.go
+index 113b2201..cbd5dc28 100644
+--- a/internal/chezmoi/gitdiffsystem.go
++++ b/internal/chezmoi/gitdiffsystem.go
+@@ -27,6 +27,24 @@ type GitDiffSystem struct {
+ 	scriptContents bool
+ 	textConvFunc   TextConvFunc
+ 	unifiedEncoder *diff.UnifiedEncoder
++	stats          GitDiffStats
++}
++
++// GitDiffStats counts the entries in a diff.
++type GitDiffStats struct {
++	Added   int
++	Changed int
++	Removed int
++}
++
++// IsZero returns true if there are no entries in the diff.
++func (s GitDiffStats) IsZero() bool {
++	return s == GitDiffStats{}
++}
++
++// Stats returns the number of entries added, changed, and removed so far.
++func (s *GitDiffSystem) Stats() GitDiffStats {
++	return s.stats
+ }
+ 
+ // GitDiffSystemOptions are options for NewGitDiffSystem.
+@@ -377,7 +395,19 @@ func (s *GitDiffSystem) encodeDiff(absPath AbsPath, toData []byte, toMode fs.Fil
+ 		return err
+ 	}
+ 
+-	return s.unifiedEncoder.Encode(diffPatch)
++	if err := s.unifiedEncoder.Encode(diffPatch); err != nil {
++		return err
++	}
++
++	switch fromAbsent, toAbsent := fromData == nil && fromMode == 0, toData == nil && toMode == 0; {
++	case fromAbsent && !toAbsent:
++		s.stats.Added++
++	case toAbsent && !fromAbsent:
++		s.stats.Removed++
++	default:
++		s.stats.Changed++
++	}
++	return nil
+ }
+ 
+ func (s *GitDiffSystem) isRemoved(absPath AbsPath) bool {
+diff --git a/internal/cmd/config.go b/internal/cmd/config.go
+index 5cdf1294..11ef3e2e 100644
+--- a/internal/cmd/config.go
++++ b/internal/cmd/config.go
+@@ -284,6 +284,7 @@ type Config struct {
+ 	bufioReader       *bufio.Reader
+ 	diffPagerCmdStdin io.WriteCloser
+ 	diffPagerCmd      *exec.Cmd
++	diffSummary       *chezmoi.GitDiffSystem
+ 
+ 	tempDirs map[string]chezmoi.AbsPath
+ 
+@@ -1517,6 +1518,14 @@ func (c *Config) finalize() {
+ 		}
+ 	}
+ 
++	// Print a summary of the diff to stderr so that it does not pollute the
++	// diff output.
++	if c.diffSummary != nil {
++		if stats := c.diffSummary.Stats(); !stats.IsZero() {
++			c.errorf("%d added, %d changed, %d removed\n", stats.Added, stats.Changed, stats.Removed)
++		}
++	}
++
+ 	if c.restoreWindowsConsole != nil {
+ 		if err := c.restoreWindowsConsole(); err != nil {
+ 			c.errorf("error: failed to restore console: %v\n", err)
+@@ -2571,6 +2580,9 @@ func (c *Config) persistentPreRunRootE(cmd *cobra.Command, args []string) error
+ 		}
+ 		c.sourceSystem = c.newDiffSystem(c.sourceSystem, writer, c.SourceDirAbsPath)
+ 		c.destSystem = c.newDiffSystem(c.destSystem, writer, c.DestDirAbsPath)
++		if annotations.hasTag(outputsDiff) {
++			c.diffSummary, _ = c.destSystem.(*chezmoi.GitDiffSystem)
++		}
+ 	}
+ 
+ 	if err := c.setEncryption(); err != nil && !annotations.hasTag(doesNotRequireValidConfig) {

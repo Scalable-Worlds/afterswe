@@ -1,0 +1,56 @@
+diff --git a/conan/cli/commands/list.py b/conan/cli/commands/list.py
+index ed700fe5e..87ae4d45b 100644
+--- a/conan/cli/commands/list.py
++++ b/conan/cli/commands/list.py
+@@ -3,6 +3,8 @@ import json
+ from conan.api.conan_api import ConanAPI
+ from conan.api.model import ListPattern, MultiPackagesList
+ from conan.api.output import Color, cli_out_write
++from conan.internal.conan_app import ConanApp
++from conans.model.recipe_ref import RecipeReference
+ from conan.cli import make_abs_path
+ from conan.cli.command import conan_command, OnceArgument
+ from conan.cli.formatters.list import list_packages_html
+@@ -65,6 +67,9 @@ def print_list_text(results):
+                 new_remote_info[ref] = content
+             else:
+                 name, _ = ref.split("/", 1)
++                if isinstance(content, dict) and "description" in content:
++                    content = dict(content)
++                    ref = f"{ref}  {content.pop('description')}"
+                 new_remote_info.setdefault(name, {})[ref] = content
+         new_info[remote] = new_remote_info
+     info = new_info
+@@ -192,6 +197,23 @@ def prepare_pkglist_compact(pkglist):
+                     pref_contents["diff"] = compact_diff(diff_info)
+ 
+ 
++def _add_descriptions(conan_api, cache_list):
++    """ Add the recipe "description" (if any) of the latest revision of every recipe listed
++    from the local cache. Recipes that cannot be loaded are listed without description
++    """
++    app = ConanApp(conan_api)
++    for ref_str, ref_info in cache_list.recipes.items():
++        try:
++            ref = RecipeReference.loads(ref_str)
++            layout = app.cache.recipe_layout(ref)
++            conanfile = app.loader.load_basic(layout.conanfile())
++            description = getattr(conanfile, "description", None)
++        except Exception:  # A broken recipe must not break the listing
++            continue
++        if description and isinstance(description, str):
++            ref_info["description"] = " ".join(description.split())
++
++
+ def print_list_json(data):
+     results = data["results"]
+     myjson = json.dumps(results, indent=4)
+@@ -268,6 +290,8 @@ def list(conan_api: ConanAPI, parser, *args):
+             except Exception as e:
+                 pkglist.add_error("Local Cache", str(e))
+             else:
++                if ref_pattern.package_id is None and ref_pattern.rrev is None:
++                    _add_descriptions(conan_api, cache_list)
+                 pkglist.add("Local Cache", cache_list)
+         if args.remote:
+             remotes = conan_api.remotes.list(args.remote)

@@ -1,0 +1,7 @@
+{
+ "task": "backlog-md-list",
+ "project": "backlog-md",
+ "command": "list",
+ "request": "open",
+ "k": 1
+}

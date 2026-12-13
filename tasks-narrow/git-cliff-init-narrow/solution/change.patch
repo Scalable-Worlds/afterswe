@@ -1,0 +1,102 @@
+diff --git a/git-cliff-core/src/embed.rs b/git-cliff-core/src/embed.rs
+index 83a285e..5e9838d 100644
+--- a/git-cliff-core/src/embed.rs
++++ b/git-cliff-core/src/embed.rs
+@@ -138,6 +138,36 @@ impl BuiltinConfig {
+         names
+     }
+ 
++    /// Returns a short, human-readable description of a built-in template,
++    /// or `None` if `name` is not one of the shipped templates (for example a
++    /// user-defined template).
++    pub fn describe(name: &str) -> Option<&'static str> {
++        Some(match name {
++            "azure-devops-keepachangelog" => {
++                "changelog in Keep a Changelog format for Azure DevOps"
++            }
++            "cocogitto" => "changelog similar to cocogitto's format",
++            "detailed" => "changelog that contains links to the commits",
++            "github" => "changelog in GitHub's auto-generated release notes format",
++            "github-keepachangelog" => {
++                "combination of GitHub's release notes and Keep a Changelog formats"
++            }
++            "gitlab" => "release notes format tailored for GitLab Releases",
++            "gitlab-keepachangelog" => {
++                "combination of GitLab and Keep a Changelog formats"
++            }
++            "keepachangelog" => "changelog in Keep a Changelog format",
++            "minimal" => "minimal changelog",
++            "scoped" => "changelog with commits grouped by their scopes",
++            "scopesorted" => {
++                "changelog with commits grouped by their scopes and sorted by group"
++            }
++            "statistics" => "changelog with commit and release statistics",
++            "unconventional" => "changelog for unconventional commits",
++            _ => return None,
++        })
++    }
++
+     /// Lists the names of every available template — built-in templates plus
+     /// the `.toml` templates found in `templates_dir` (if given) — without the
+     /// `.toml` extension, sorted and deduplicated.
+@@ -225,6 +255,17 @@ mod test {
+         Ok(())
+     }
+ 
++    #[test]
++    fn every_builtin_template_has_a_description() {
++        for name in BuiltinConfig::list() {
++            assert!(
++                BuiltinConfig::describe(&name).is_some(),
++                "built-in template '{name}' has no description in BuiltinConfig::describe"
++            );
++        }
++        assert_eq!(BuiltinConfig::describe("not-a-real-template"), None);
++    }
++
+     #[test]
+     fn list_templates_without_user_directory_matches_builtin() -> Result<()> {
+         assert_eq!(BuiltinConfig::list_templates(None)?, BuiltinConfig::list());
+diff --git a/git-cliff/src/main.rs b/git-cliff/src/main.rs
+index 82810bd..c843af0 100644
+--- a/git-cliff/src/main.rs
++++ b/git-cliff/src/main.rs
+@@ -44,8 +44,13 @@ fn main() -> Result<()> {
+ 
+     // Print the available templates if requested.
+     if args.list_templates {
+-        for name in BuiltinConfig::list_templates(args.templates_dir.as_deref())? {
+-            println!("{name}");
++        let names = BuiltinConfig::list_templates(args.templates_dir.as_deref())?;
++        let width = names.iter().map(String::len).max().unwrap_or(0);
++        for name in names {
++            match BuiltinConfig::describe(&name) {
++                Some(description) => println!("{name:<width$}  {description}"),
++                None => println!("{name}"),
++            }
+         }
+         return Ok(());
+     }
+diff --git a/website/docs/usage/initializing.md b/website/docs/usage/initializing.md
+index 3e78498..26fa9d7 100644
+--- a/website/docs/usage/initializing.md
++++ b/website/docs/usage/initializing.md
+@@ -70,12 +70,16 @@ name, so you can override the shipped templates by placing a `.toml` file with
+ the same name in your templates directory.
+ 
+ To list every available template — built-in and user-defined — use
+-`--list-templates` (useful for shell/editor completion):
++`--list-templates`. Built-in templates are printed with a short description;
++user-defined templates are printed by name only:
+ 
+ ```bash
+-# print built-in template names
++# print built-in template names and descriptions
+ git cliff --list-templates
+ 
+ # also include user-defined templates from a directory
+ git cliff --list-templates --templates-dir ~/my-templates
+ ```
++
++For scripts or shell completion, use only the first column, e.g.
++`git cliff --list-templates | awk '{print $1}'`.

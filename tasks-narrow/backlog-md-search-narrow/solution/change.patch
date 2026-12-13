@@ -1,0 +1,22 @@
+diff --git a/src/cli.ts b/src/cli.ts
+index 3025053..8340804 100644
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -2525,15 +2525,14 @@ function searchResultsInPrintedOrder(results: SearchResult[], outputMode: "plain
+ }
+ 
+ function formatSearchResultRow(result: SearchResult): string {
+-	const scoreText = formatScore(result.score);
+ 	if (result.type === "task") {
+ 		const { task } = result;
+ 		const statusText = task.status ? ` (${task.status})` : "";
+ 		const priorityText = task.priority ? ` [${task.priority.toUpperCase()}]` : "";
+-		return `  ${task.id} - ${task.title}${statusText}${priorityText}${scoreText}`;
++		return `  ${task.id} - ${task.title}${statusText}${priorityText}`;
+ 	}
+ 	const { id, title } = result.type === "document" ? result.document : result.decision;
+-	return `  ${id} - ${title}${scoreText}`;
++	return `  ${id} - ${title}`;
+ }
+ 
+ /** Prints search results given in plain printed order, under one heading per result type. */

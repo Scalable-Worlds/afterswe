@@ -1,0 +1,7 @@
+{
+ "task": "todoman-show",
+ "project": "todoman",
+ "command": "show",
+ "request": "open",
+ "k": 1
+}

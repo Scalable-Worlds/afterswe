@@ -1,0 +1,7 @@
+{
+ "task": "yq-multi-narrow",
+ "project": "yq",
+ "command": "multi",
+ "request": "narrow",
+ "k": 1
+}

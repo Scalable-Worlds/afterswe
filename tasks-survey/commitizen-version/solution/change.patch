@@ -1,0 +1,28 @@
+diff --git a/commitizen/commands/version.py b/commitizen/commands/version.py
+index b1c3383..951fca9 100644
+--- a/commitizen/commands/version.py
++++ b/commitizen/commands/version.py
+@@ -54,6 +54,9 @@ class Version:
+             out.write(f"Commitizen Version: {__version__}")
+             out.write(f"Python Version: {sys.version}")
+             out.write(f"Operating System: {platform.system()}")
++            out.write(f"Platform: {platform.platform()}")
++            out.write(f"Python Implementation: {platform.python_implementation()}")
++            out.write(f"Architecture: {platform.machine()}")
+             return
+ 
+         if self.arguments.get("verbose"):
+diff --git a/docs/commands/version.md b/docs/commands/version.md
+index bce9bae..20fd1d5 100644
+--- a/docs/commands/version.md
++++ b/docs/commands/version.md
+@@ -1,5 +1,9 @@
+ Get the version of the installed Commitizen or the current project (default: installed commitizen).
+ 
++## Bug reports
++
++`cz version --report` prints the Commitizen version, Python version and implementation, operating system, platform details, and machine architecture. Include this output when you report a bug.
++
+ ## Usage
+ 
+ ![cz version --help](../images/cli_help/cz_version___help.svg)

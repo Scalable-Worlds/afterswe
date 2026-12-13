@@ -1,0 +1,51 @@
+diff --git a/watson/cli.py b/watson/cli.py
+index 87f8ba0..96be46c 100644
+--- a/watson/cli.py
++++ b/watson/cli.py
+@@ -497,6 +497,8 @@ def status(watson, project, tags, elapsed):
+     """
+     if not watson.is_started:
+         click.echo("No project started.")
++        if not (project or tags or elapsed):
++            _echo_today_summary(watson)
+         return
+ 
+     current = watson.current
+@@ -529,6 +531,37 @@ def status(watson, project, tags, elapsed):
+         )
+     )
+ 
++    _echo_today_summary(watson)
++
++
++def _echo_today_summary(watson):
++    """Print the total time tracked today, broken down by project."""
++    now = arrow.now()
++    report = watson.report(
++        now.floor("day"),
++        now.ceil("day"),
++        current=True,
++        include_partial_frames=True,
++    )
++
++    click.echo(
++        "Today: {} tracked across {} project{}".format(
++            style("time", format_timedelta(datetime.timedelta(seconds=report["time"]))),
++            len(report["projects"]),
++            "" if len(report["projects"]) == 1 else "s",
++        )
++    )
++
++    for project in sorted(
++        report["projects"], key=operator.itemgetter("time"), reverse=True
++    ):
++        click.echo(
++            "  {} {}".format(
++                style("project", project["name"].ljust(20)),
++                format_timedelta(datetime.timedelta(seconds=project["time"])),
++            )
++        )
++
+ 
+ _SHORTCUT_OPTIONS = ["all", "year", "month", "luna", "week", "day"]
+ _SHORTCUT_OPTIONS_VALUES = {k: get_start_time_for_period(k) for k in _SHORTCUT_OPTIONS}

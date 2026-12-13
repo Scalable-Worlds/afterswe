@@ -1,0 +1,36 @@
+diff --git a/internal/summary/summary.go b/internal/summary/summary.go
+index 573e874a..b7f1db67 100644
+--- a/internal/summary/summary.go
++++ b/internal/summary/summary.go
+@@ -36,6 +36,8 @@ func PrintTask(l *logger.Logger, t *ast.Task) {
+ 	printTaskRequires(l, t)
+ 	printTaskDependencies(l, t)
+ 	printTaskAliases(l, t)
++	printTaskGlobs(l, "sources", t.Sources)
++	printTaskGlobs(l, "generates", t.Generates)
+ 	printTaskCommands(l, t)
+ }
+ 
+@@ -81,6 +83,22 @@ func printTaskAliases(l *logger.Logger, t *ast.Task) {
+ 	}
+ }
+ 
++func printTaskGlobs(l *logger.Logger, title string, globs []*ast.Glob) {
++	if len(globs) == 0 {
++		return
++	}
++	l.Outf(logger.Default, "\n")
++	l.Outf(logger.Default, "%s:\n", title)
++	for _, g := range globs {
++		l.Outf(logger.Default, " - ")
++		if g.Negate {
++			l.Outf(logger.Yellow, "exclude: %s\n", g.Glob)
++		} else {
++			l.Outf(logger.Yellow, "%s\n", g.Glob)
++		}
++	}
++}
++
+ func hasDescription(t *ast.Task) bool {
+ 	return t.Desc != ""
+ }

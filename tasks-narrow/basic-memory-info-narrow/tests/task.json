@@ -1,0 +1,7 @@
+{
+ "task": "basic-memory-info-narrow",
+ "project": "basic-memory",
+ "command": "info",
+ "request": "narrow",
+ "k": 1
+}

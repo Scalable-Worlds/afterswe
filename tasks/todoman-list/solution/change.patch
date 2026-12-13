@@ -1,0 +1,132 @@
+diff --git a/CHANGELOG.rst b/CHANGELOG.rst
+index a990ba2..0a52b2a 100644
+--- a/CHANGELOG.rst
++++ b/CHANGELOG.rst
+@@ -4,6 +4,12 @@ Changelog
+ This file contains a brief summary of new features and dependency changes or
+ releases, in reverse chronological order.
+ 
++v4.8.0
++------
++
++* ``todo list --grep`` now also searches task descriptions.
++* Add ``--limit``/``-n`` to ``todo list``.
++
+ v4.7.0
+ ------
+ 
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+index b85bec8..8122ae0 100644
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -1140,6 +1140,7 @@ def test_default_command_args(config: py.path.local, runner: CliRunner) -> None:
+         location=None,
+         categories=(),
+         grep=None,
++        limit=None,
+         start=None,
+         startable=None,
+         status="NEEDS-ACTION,IN-PROCESS",
+diff --git a/tests/test_filtering.py b/tests/test_filtering.py
+index b665ba1..ca532cb 100644
+--- a/tests/test_filtering.py
++++ b/tests/test_filtering.py
+@@ -129,6 +129,24 @@ def test_grep(tmpdir: py.path.local, runner: CliRunner, create: Callable) -> Non
+     assert "research" not in result.output
+     assert "hoho" not in result.output
+ 
++    # Descriptions are searched too, case-insensitively.
++    result = runner.invoke(cli, ["list", "--grep", "DUKE"])
++    assert not result.exception
++    assert "sandwiches" in result.output
++    assert "puppies" not in result.output
++
++
++def test_limit(runner: CliRunner, create: Callable) -> None:
++    for i in range(5):
++        create(f"{i}.ics", f"UID:{uuid4()}\nSUMMARY:task{i}\n")
++
++    result = runner.invoke(cli, ["list", "--limit", "2"])
++    assert not result.exception
++    assert len(result.output.strip().splitlines()) == 2
++
++    result = runner.invoke(cli, ["list"])
++    assert len(result.output.strip().splitlines()) == 5
++
+ 
+ def test_filtering_lists(
+     tmpdir: py.path.local, runner: CliRunner, create: Callable
+diff --git a/todoman/cli.py b/todoman/cli.py
+index 5d7a44f..1c99e71 100644
+--- a/todoman/cli.py
++++ b/todoman/cli.py
+@@ -681,7 +681,17 @@ def lists(ctx: AppContext) -> None:
+ @pass_ctx
+ @click.argument("lists", nargs=-1, callback=_validate_lists_param)
+ @click.option("--location", help="Only show tasks with location containg TEXT")
+-@click.option("--grep", help="Only show tasks with message containg TEXT")
++@click.option(
++    "--grep",
++    help="Only show tasks with summary or description containing TEXT",
++)
++@click.option(
++    "--limit",
++    "-n",
++    default=None,
++    type=click.IntRange(min=1),
++    help="Show at most INTEGER tasks.",
++)
+ @click.option(
+     "--sort",
+     help=(
+diff --git a/todoman/model.py b/todoman/model.py
+index 0411eee..d9a2480 100644
+--- a/todoman/model.py
++++ b/todoman/model.py
+@@ -755,6 +755,7 @@ class Cache:
+         start: tuple[bool, datetime] | None = None,
+         startable: bool = False,
+         status: str = "NEEDS-ACTION,IN-PROCESS",
++        limit: int | None = None,
+     ) -> Iterator[Todo]:
+         """
+         Returns filtered cached todos, in a specified order.
+@@ -769,7 +770,8 @@ class Cache:
+         :param lists: Only return todos for these lists.
+         :param location: Only return todos with a location containing this string.
+         :param categories: Only return todos with a category containing this string.
+-        :param grep: Filter common fields with this substring.
++        :param grep: Only return todos whose summary or description contains
++            this substring (case-insensitive).
+         :param sort: Order returned todos by these fields. Field names
+             with a ``-`` prepended will be used to sort in reverse order.
+         :param reverse: Reverse the order of the todos after sorting.
+@@ -777,6 +779,7 @@ class Cache:
+         :param priority: Only return todos with priority at least as high as specified.
+         :param start: Return only todos before/after ``start`` date
+         :param status: Return only todos with any of the given statuses.
++        :param limit: Return at most this many todos.
+         :return: A sorted, filtered list of todos.
+         """
+         extra_where = []
+@@ -812,8 +815,8 @@ class Cache:
+             # # requires sqlite with pcre, which won't be available everywhere:
+             # extra_where.append('AND summary REGEXP ?')
+             # params.append(grep)
+-            extra_where.append("AND summary LIKE ?")
+-            params.append(f"%{grep}%")
++            extra_where.append("AND (summary LIKE ? OR description LIKE ?)")
++            params.extend([f"%{grep}%"] * 2)
+         if due:
+             max_due = (datetime.now() + timedelta(hours=due)).timestamp()
+             extra_where.append("AND due IS NOT NULL AND due < ?")
+@@ -864,6 +867,9 @@ class Cache:
+             " ".join(extra_where),
+             order,
+         )
++        if limit is not None:
++            query += "LIMIT ?"
++            params.append(limit)
+ 
+         logger.debug(query)
+         logger.debug(params)

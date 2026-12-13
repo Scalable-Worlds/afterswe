@@ -1,0 +1,7 @@
+{
+ "task": "yq-inplace-narrow",
+ "project": "yq",
+ "command": "inplace",
+ "request": "narrow",
+ "k": 1
+}

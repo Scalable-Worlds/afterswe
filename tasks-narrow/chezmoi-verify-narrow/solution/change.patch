@@ -1,0 +1,58 @@
+diff --git a/internal/cmd/config.go b/internal/cmd/config.go
+index 5cdf1294..33235a4b 100644
+--- a/internal/cmd/config.go
++++ b/internal/cmd/config.go
+@@ -651,6 +651,7 @@ type applyArgsOptions struct {
+ 	cmd          *cobra.Command
+ 	filter       *chezmoi.EntryTypeFilter
+ 	init         bool
++	keepGoing    bool
+ 	parentDirs   bool
+ 	recursive    bool
+ 	umask        fs.FileMode
+@@ -757,7 +758,7 @@ func (c *Config) applyArgs(
+ 			continue
+ 		case err != nil:
+ 			err = fmt.Errorf("%s: %w", targetRelPath, err)
+-			if !c.keepGoing {
++			if !c.keepGoing && !options.keepGoing {
+ 				return err
+ 			}
+ 			c.errorf("%v\n", err)
+@@ -766,7 +767,7 @@ func (c *Config) applyArgs(
+ 	}
+ 
+ 	switch err := sourceState.PostApply(targetSystem, c.persistentState, targetDirAbsPath, targetRelPaths); {
+-	case err != nil && c.keepGoing:
++	case err != nil && (c.keepGoing || options.keepGoing):
+ 		c.errorf("%v\n", err)
+ 		keptGoingAfterErr = true
+ 	case err != nil:
+diff --git a/internal/cmd/testdata/scripts/verify.txtar b/internal/cmd/testdata/scripts/verify.txtar
+index d891d6c3..82d99bbc 100644
+--- a/internal/cmd/testdata/scripts/verify.txtar
++++ b/internal/cmd/testdata/scripts/verify.txtar
+@@ -13,9 +13,10 @@ cp golden/dot_newfile $CHEZMOISOURCEDIR/dot_newfile
+ exec chezmoi forget --force $HOME${/}.newfile
+ exec chezmoi verify
+ 
+-# test that chezmoi verify fails when a file is edited
++# test that chezmoi verify fails when a file is edited and names the mismatched target
+ edit $HOME/.file
+ ! exec chezmoi verify
++stderr '^chezmoi: .file: '
+ exec chezmoi apply --force $HOME${/}.file
+ exec chezmoi verify
+ 
+diff --git a/internal/cmd/verifycmd.go b/internal/cmd/verifycmd.go
+index 3a9191e5..724806bd 100644
+--- a/internal/cmd/verifycmd.go
++++ b/internal/cmd/verifycmd.go
+@@ -44,6 +44,7 @@ func (c *Config) runVerifyCmd(cmd *cobra.Command, args []string) error {
+ 		cmd:        cmd,
+ 		filter:     chezmoi.NewEntryTypeFilter(c.Verify.include.Bits(), c.Verify.Exclude.Bits()),
+ 		init:       c.Verify.init,
++		keepGoing:  true, // Report every mismatched target, not just the first.
+ 		parentDirs: c.Verify.parentDirs,
+ 		recursive:  c.Verify.recursive,
+ 		umask:      c.Umask,

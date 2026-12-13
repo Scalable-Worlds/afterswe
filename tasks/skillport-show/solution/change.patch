@@ -1,0 +1,71 @@
+diff --git a/packages/skillport-core/src/skillport/interfaces/cli/commands/show.py b/packages/skillport-core/src/skillport/interfaces/cli/commands/show.py
+index 5bf20fa..12dc649 100644
+--- a/packages/skillport-core/src/skillport/interfaces/cli/commands/show.py
++++ b/packages/skillport-core/src/skillport/interfaces/cli/commands/show.py
+@@ -1,10 +1,15 @@
+ """Show skill details command."""
+ 
++from pathlib import Path
++
+ import typer
+ from rich.markdown import Markdown
+ from rich.panel import Panel
++from rich.table import Table
+ 
++from skillport.modules.skills.internal.validation import validate_skill_record
+ from skillport.shared.exceptions import SkillNotFoundError
++from skillport.shared.utils import parse_frontmatter
+ 
+ from ..catalog import load_skill_fs
+ from ..context import get_config
+@@ -42,6 +47,20 @@ def show(
+         console.print_json(data=detail.model_dump())
+         return
+ 
++    skill_dir = Path(detail.path)
++    skill_md = skill_dir / "SKILL.md"
++    frontmatter, _ = parse_frontmatter(skill_md)
++    frontmatter = frontmatter if isinstance(frontmatter, dict) else {}
++    issues = validate_skill_record(
++        {
++            "name": detail.name,
++            "description": detail.description,
++            "lines": len(skill_md.read_text(encoding="utf-8").splitlines()),
++            "path": detail.path,
++        },
++        meta=frontmatter,
++    )
++
+     # Header panel with metadata
+     header = f"[bold]{detail.name}[/bold]\n\n{detail.description}"
+     if detail.category:
+@@ -56,6 +75,29 @@ def show(
+         )
+     )
+ 
++    review = Table(show_header=False, box=None, pad_edge=False)
++    review.add_column("Field", style="dim", no_wrap=True)
++    review.add_column("Value")
++    review.add_row(
++        "Validation",
++        "[green]Valid[/green]" if not issues else f"[yellow]{len(issues)} finding(s)[/yellow]",
++    )
++    allowed_tools = frontmatter.get("allowed-tools")
++    review.add_row("Allowed tools", str(allowed_tools) if allowed_tools else "Not declared")
++    for key in ("compatibility", "license"):
++        if frontmatter.get(key):
++            review.add_row(key.title(), str(frontmatter[key]))
++    files = sorted(
++        p.relative_to(skill_dir).as_posix()
++        for p in skill_dir.rglob("*")
++        if p.is_file() and p.name != "SKILL.md"
++    )
++    review.add_row("Bundled files", ", ".join(files) if files else "None")
++    console.print(Panel(review, title="Review", border_style="warning" if issues else "info"))
++    for issue in issues:
++        style = "red" if issue.severity == "fatal" else "yellow" if issue.severity == "warning" else "dim"
++        console.print(f"[{style}]{issue.severity.upper()}[/{style}] {issue.message}")
++
+     # Instructions as markdown
+     console.print()
+     console.print("[bold]Instructions[/bold]")

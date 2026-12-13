@@ -1,0 +1,147 @@
+diff --git a/docs/cli.rst b/docs/cli.rst
+index 78c33b8..05af85b 100644
+--- a/docs/cli.rst
++++ b/docs/cli.rst
+@@ -859,16 +859,16 @@ The ``indexes`` command lists any indexes configured for the database:
+ 
+ .. code-block:: output
+ 
+-    table                             index_name                                                seqno    cid  name                 desc  coll      key
+-    --------------------------------  ------------------------------------------------------  -------  -----  -----------------  ------  ------  -----
+-    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_combined_key             0     12  combined_key            0  BINARY      1
+-    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_country_or_region        0      1  country_or_region       0  BINARY      1
+-    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_province_or_state        0      2  province_or_state       0  BINARY      1
+-    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_day                      0      0  day                     0  BINARY      1
+-    ny_times_us_counties              idx_ny_times_us_counties_date                                 0      0  date                    1  BINARY      1
+-    ny_times_us_counties              idx_ny_times_us_counties_fips                                 0      3  fips                    0  BINARY      1
+-    ny_times_us_counties              idx_ny_times_us_counties_county                               0      1  county                  0  BINARY      1
+-    ny_times_us_counties              idx_ny_times_us_counties_state                                0      2  state                   0  BINARY      1
++    table                             index_name                                                unique  partial  columns
++    --------------------------------  ------------------------------------------------------  --------  -------  -----------------
++    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_combined_key             0        0  combined_key
++    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_country_or_region        0        0  country_or_region
++    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_province_or_state        0        0  province_or_state
++    johns_hopkins_csse_daily_reports  idx_johns_hopkins_csse_daily_reports_day                      0        0  day
++    ny_times_us_counties              idx_ny_times_us_counties_date                                 0        0  date
++    ny_times_us_counties              idx_ny_times_us_counties_fips                                 0        0  fips
++    ny_times_us_counties              idx_ny_times_us_counties_county                               0        0  county
++    ny_times_us_counties              idx_ny_times_us_counties_state                                0        0  state
+ 
+ It shows indexes across all tables. To see indexes for specific tables, list those after the database:
+ 
+@@ -876,7 +876,7 @@ It shows indexes across all tables. To see indexes for specific tables, list tho
+ 
+     sqlite-utils indexes covid.db johns_hopkins_csse_daily_reports --table
+ 
+-The command defaults to only showing the columns that are explicitly part of the index. To also include auxiliary columns use the ``--aux`` option - these columns will be listed with a ``key`` of ``0``.
++Each index is listed once, with its indexed columns shown in order. The ``unique`` and ``partial`` columns indicate whether the index enforces uniqueness and whether it has a partial-index condition. Use ``--aux`` to include auxiliary columns such as the rowid.
+ 
+ The command takes the same format options as the ``tables`` and ``views`` commands.
+ 
+diff --git a/sqlite_utils/cli.py b/sqlite_utils/cli.py
+index b684662..a5b3b57 100644
+--- a/sqlite_utils/cli.py
++++ b/sqlite_utils/cli.py
+@@ -2607,13 +2607,23 @@ def indexes(
+     select
+       sqlite_master.name as "table",
+       indexes.name as index_name,
+-      xinfo.*
++      indexes."unique" as "unique",
++      indexes.partial as partial,
++      (
++        select group_concat(name, ', ')
++        from (
++          select coalesce(name, '<rowid>') as name
++          from pragma_index_xinfo(indexes.name)
++          {aux_filter}
++          order by seqno
++        )
++      ) as columns
+     from sqlite_master
+       join pragma_index_list(sqlite_master.name) indexes
+-      join pragma_index_xinfo(index_name) xinfo
+     where
+       sqlite_master.type = 'table'
+     """
++    sql = sql.format(aux_filter="" if aux else "where key = 1")
+     if tables:
+         _quote_db = sqlite_utils.Database(memory=True)
+         _register_db_for_cleanup(_quote_db)
+@@ -2621,8 +2631,6 @@ def indexes(
+         sql += " and sqlite_master.name in ({})".format(
+             ", ".join(quote(table) for table in tables)
+         )
+-    if not aux:
+-        sql += " and xinfo.key = 1"
+     ctx.invoke(
+         query,
+         path=path,
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+index bd16240..28e3cd8 100644
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -2318,22 +2318,9 @@ def test_indexes(tmpdir):
+         {
+             "table": "Gosh",
+             "index_name": "Gosh_idx",
+-            "seqno": 0,
+-            "cid": 1,
+-            "name": "c2",
+-            "desc": 0,
+-            "coll": "BINARY",
+-            "key": 1,
+-        },
+-        {
+-            "table": "Gosh",
+-            "index_name": "Gosh_idx",
+-            "seqno": 1,
+-            "cid": 2,
+-            "name": "c3",
+-            "desc": 1,
+-            "coll": "BINARY",
+-            "key": 1,
++            "unique": 0,
++            "partial": 0,
++            "columns": "c2, c3",
+         },
+     ]
+     result2 = CliRunner().invoke(
+@@ -2346,33 +2333,10 @@ def test_indexes(tmpdir):
+         {
+             "table": "Gosh",
+             "index_name": "Gosh_idx",
+-            "seqno": 0,
+-            "cid": 1,
+-            "name": "c2",
+-            "desc": 0,
+-            "coll": "BINARY",
+-            "key": 1,
+-        },
+-        {
+-            "table": "Gosh",
+-            "index_name": "Gosh_idx",
+-            "seqno": 1,
+-            "cid": 2,
+-            "name": "c3",
+-            "desc": 1,
+-            "coll": "BINARY",
+-            "key": 1,
+-        },
+-        {
+-            "table": "Gosh",
+-            "index_name": "Gosh_idx",
+-            "seqno": 2,
+-            "cid": -1,
+-            "name": None,
+-            "desc": 0,
+-            "coll": "BINARY",
+-            "key": 0,
+-        },
++            "unique": 0,
++            "partial": 0,
++            "columns": "c2, c3, <rowid>",
++        }
+     ]
+ 
+ 

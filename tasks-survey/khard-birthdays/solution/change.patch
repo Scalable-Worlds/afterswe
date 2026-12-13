@@ -1,0 +1,79 @@
+diff --git a/CHANGES b/CHANGES
+index ee20d2b..e4780cc 100644
+--- a/CHANGES
++++ b/CHANGES
+@@ -1,6 +1,11 @@
+ Change Log
+ ==========
+ 
++unreleased
++
++- Sort the birthdays subcommand by the next upcoming birthday
++
++
+ v0.22.0  2026-10-02
+ 
+ - Support vcard IMPP field (#359)
+diff --git a/doc/source/man/khard.rst b/doc/source/man/khard.rst
+index eaaa7fd..f63974a 100644
+--- a/doc/source/man/khard.rst
++++ b/doc/source/man/khard.rst
+@@ -43,7 +43,7 @@ query.
+ list
+   list all (selected) contacts
+ birthdays
+-  list birthdays (sorted by month and day)
++  list birthdays (upcoming birthdays first)
+ email
+   list email addresses
+ phone
+diff --git a/khard/cli.py b/khard/cli.py
+index bdbd033..1468305 100644
+--- a/khard/cli.py
++++ b/khard/cli.py
+@@ -212,8 +212,8 @@ def create_parsers() -> tuple[argparse.ArgumentParser,
+         "birthdays",
+         aliases=Actions.get_aliases("birthdays"),
+         parents=[default_addressbook_parser, default_search_parser],
+-        description="list birthdays (sorted by month and day)",
+-        help="list birthdays (sorted by month and day)")
++        description="list birthdays (upcoming birthdays first)",
++        help="list birthdays (upcoming birthdays first)")
+     birthdays_parser.add_argument(
+         "-d", "--display",
+         choices=("first_name", "last_name", "formatted_name"),
+diff --git a/khard/khard.py b/khard/khard.py
+index 6be84fb..743bc32 100644
+--- a/khard/khard.py
++++ b/khard/khard.py
+@@ -713,12 +713,25 @@ def birthdays_subcommand(vcard_list: list[Contact], parsable: bool
+     """
+     # filter out contacts without a birthday date
+     vcard_list = [vcard for vcard in vcard_list if vcard.birthday is not None]
+-    # sort by date (month and day)
+-    # The sort function should work for strings and datetime objects.  All
+-    # strings will be sorted before any datetime objects.
+-    vcard_list.sort(key=lambda x: (x.birthday.month, x.birthday.day)
++    # Sort by the next occurrence of the birthday, starting from today, so the
++    # upcoming birthdays come first.  Strings (text birthdays) have no usable
++    # date and are sorted before any datetime objects.
++    today = datetime.date.today()
++
++    def next_occurrence(month: int, day: int) -> datetime.date:
++        for year in range(today.year, today.year + 9):
++            try:
++                candidate = datetime.date(year, month, day)
++            except ValueError:  # Feb 29 in a non-leap year
++                continue
++            if candidate >= today:
++                return candidate
++        return datetime.date.max
++
++    vcard_list.sort(key=lambda x: (1, next_occurrence(x.birthday.month,
++                                                      x.birthday.day))
+                     if isinstance(x.birthday, datetime.datetime)
+-                    else (0, 0, x.birthday))
++                    else (0, x.birthday))
+     # add to string list
+     birthday_list: list[str] = []
+     formatter = Formatter(config.display, config.preferred_email_address_type,

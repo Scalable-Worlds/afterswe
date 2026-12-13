@@ -1,0 +1,22 @@
+diff --git a/watson/cli.py b/watson/cli.py
+index 87f8ba0..7cf31a6 100644
+--- a/watson/cli.py
++++ b/watson/cli.py
+@@ -895,14 +895,16 @@ def report(  # noqa: PLR0912
+     projects = report["projects"]
+ 
+     for project in projects:
++        percentage = project["time"] / report["time"] if report["time"] else 0.0
+         _print(
+-            "{tab}{project} - {time}".format(
++            "{tab}{project} - {time} ({percentage:.1%})".format(
+                 tab=tab,
+                 time=style(
+                     "time",
+                     format_timedelta(datetime.timedelta(seconds=project["time"])),
+                 ),
+                 project=style("project", project["name"]),
++                percentage=percentage,
+             )
+         )
+ 

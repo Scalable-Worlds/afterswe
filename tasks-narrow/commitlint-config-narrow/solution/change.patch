@@ -1,0 +1,13 @@
+diff --git a/@commitlint/cli/src/cli.ts b/@commitlint/cli/src/cli.ts
+index 3fb75a77..cf5368f0 100644
+--- a/@commitlint/cli/src/cli.ts
++++ b/@commitlint/cli/src/cli.ts
+@@ -237,7 +237,7 @@ async function main(args: MainArgs): Promise<void> {
+ 
+ 			case "text":
+ 			default:
+-				console.log(util.inspect(loaded, false, null, options.color));
++				console.log(util.inspect(loaded, false, null, options.color && Boolean(process.stdout.isTTY)));
+ 				return;
+ 		}
+ 	}

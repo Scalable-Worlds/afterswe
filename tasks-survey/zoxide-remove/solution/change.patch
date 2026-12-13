@@ -1,0 +1,160 @@
+diff --git a/README.md b/README.md
+index d303a69..9d7b939 100644
+--- a/README.md
++++ b/README.md
+@@ -78,6 +78,7 @@ z ..               # cd one level up
+ z -                # cd into previous directory
+ 
+ zi foo             # cd with interactive selection (using fzf)
++zoxide remove -i   # interactively find and delete database entries (using fzf)
+ 
+ z foo<SPACE><TAB>  # show interactive completions (bash 4.4+/fish/zsh only)
+ ```
+diff --git a/contrib/completions/_zoxide b/contrib/completions/_zoxide
+index 2f4c9f0..0fde69e 100644
+--- a/contrib/completions/_zoxide
++++ b/contrib/completions/_zoxide
+@@ -202,6 +202,8 @@ _arguments "${_arguments_options[@]}" : \
+ ;;
+ (remove)
+ _arguments "${_arguments_options[@]}" : \
++'-i[Edit database entries interactively (requires fzf)]' \
++'--interactive[Edit database entries interactively (requires fzf)]' \
+ '-h[Print help]' \
+ '--help[Print help]' \
+ '-V[Print version]' \
+diff --git a/contrib/completions/_zoxide.ps1 b/contrib/completions/_zoxide.ps1
+index a76c12c..9af4024 100644
+--- a/contrib/completions/_zoxide.ps1
++++ b/contrib/completions/_zoxide.ps1
+@@ -171,6 +171,8 @@ Register-ArgumentCompleter -Native -CommandName 'zoxide' -ScriptBlock {
+             break
+         }
+         'zoxide;remove' {
++            [CompletionResult]::new('-i', '-i', [CompletionResultType]::ParameterName, 'Edit database entries interactively (requires fzf)')
++            [CompletionResult]::new('--interactive', '--interactive', [CompletionResultType]::ParameterName, 'Edit database entries interactively (requires fzf)')
+             [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+diff --git a/contrib/completions/zoxide.bash b/contrib/completions/zoxide.bash
+index 1e6fdcf..8e2480d 100644
+--- a/contrib/completions/zoxide.bash
++++ b/contrib/completions/zoxide.bash
+@@ -325,7 +325,7 @@ _zoxide() {
+             return 0
+             ;;
+         zoxide__subcmd__remove)
+-            opts="-h -V --help --version [PATHS]..."
++            opts="-i -h -V --interactive --help --version [PATHS]..."
+             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                 return 0
+diff --git a/contrib/completions/zoxide.elv b/contrib/completions/zoxide.elv
+index 5ba33fa..d1b3bc0 100644
+--- a/contrib/completions/zoxide.elv
++++ b/contrib/completions/zoxide.elv
+@@ -152,6 +152,8 @@ set edit:completion:arg-completer[zoxide] = {|@words|
+             cand --version 'Print version'
+         }
+         &'zoxide;remove'= {
++            cand -i 'Edit database entries interactively (requires fzf)'
++            cand --interactive 'Edit database entries interactively (requires fzf)'
+             cand -h 'Print help'
+             cand --help 'Print help'
+             cand -V 'Print version'
+diff --git a/contrib/completions/zoxide.fish b/contrib/completions/zoxide.fish
+index 6d7e5b2..ebbe977 100644
+--- a/contrib/completions/zoxide.fish
++++ b/contrib/completions/zoxide.fish
+@@ -91,5 +91,6 @@ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s l -l list -d 'Li
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s s -l score -d 'Print score with results'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s h -l help -d 'Print help'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand query" -s V -l version -d 'Print version'
++complete -c zoxide -n "__fish_zoxide_using_subcommand remove" -s i -l interactive -d 'Edit database entries interactively (requires fzf)'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand remove" -s h -l help -d 'Print help'
+ complete -c zoxide -n "__fish_zoxide_using_subcommand remove" -s V -l version -d 'Print version'
+diff --git a/contrib/completions/zoxide.nu b/contrib/completions/zoxide.nu
+index 4d07049..dd2cf74 100644
+--- a/contrib/completions/zoxide.nu
++++ b/contrib/completions/zoxide.nu
+@@ -125,6 +125,7 @@ module completions {
+ 
+   # Remove a directory from the database
+   export extern "zoxide remove" [
++    --interactive(-i)         # Edit database entries interactively (requires fzf)
+     --help(-h)                # Print help
+     --version(-V)             # Print version
+     ...paths: path
+diff --git a/contrib/completions/zoxide.ts b/contrib/completions/zoxide.ts
+index 207da2f..d2b3862 100644
+--- a/contrib/completions/zoxide.ts
++++ b/contrib/completions/zoxide.ts
+@@ -361,6 +361,10 @@ const completion: Fig.Spec = {
+       name: "remove",
+       description: "Remove a directory from the database",
+       options: [
++        {
++          name: ["-i", "--interactive"],
++          description: "Edit database entries interactively (requires fzf)",
++        },
+         {
+           name: ["-h", "--help"],
+           description: "Print help",
+diff --git a/man/man1/zoxide-remove.1 b/man/man1/zoxide-remove.1
+index e174a6f..6deccc1 100644
+--- a/man/man1/zoxide-remove.1
++++ b/man/man1/zoxide-remove.1
+@@ -4,10 +4,17 @@
+ .SH SYNOPSIS
+ .B zoxide remove [PATHS] [OPTIONS]
+ .SH DESCRIPTION
++Use B-iR to open the interactive database editor. Search for entries and
++press Ctrl-D to delete the selected entry. Press Esc to exit. This requires
++BfzfR and is also available as Bzoxide editR.
++.PP
+ If you'd like to permanently exclude a directory from the database, see the
+ \fB_ZO_EXCLUDE_DIRS\fR environment variable in \fBzoxide\fR(1).
+ .SH OPTIONS
+ .TP
++.B -i, --interactive
++Edit database entries interactively using fzf.
++.TP
+ .B -h, --help
+ Print help information.
+ .SH REPORTING BUGS
+diff --git a/src/cmd/cmd.rs b/src/cmd/cmd.rs
+index 0de2ee5..ccf0c2c 100644
+--- a/src/cmd/cmd.rs
++++ b/src/cmd/cmd.rs
+@@ -206,6 +206,10 @@ pub struct Query {
+     help_template = HelpTemplate,
+ )]
+ pub struct Remove {
+-    #[clap(value_hint = ValueHint::DirPath)]
++    #[clap(value_hint = ValueHint::DirPath, conflicts_with = "interactive")]
+     pub paths: Vec<String>,
++
++    /// Edit database entries interactively (requires fzf)
++    #[clap(short, long)]
++    pub interactive: bool,
+ }
+diff --git a/src/cmd/remove.rs b/src/cmd/remove.rs
+index 85204ea..487acd2 100644
+--- a/src/cmd/remove.rs
++++ b/src/cmd/remove.rs
+@@ -1,11 +1,14 @@
+ use anyhow::{Result, bail};
+ 
+-use crate::cmd::{Remove, Run};
++use crate::cmd::{Edit, Remove, Run};
+ use crate::db::Database;
+ use crate::util;
+ 
+ impl Run for Remove {
+     fn run(&self) -> Result<()> {
++        if self.interactive {
++            return Edit { cmd: None }.run();
++        }
+         let mut db = Database::open()?;
+ 
+         for path in &self.paths {

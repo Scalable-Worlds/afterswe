@@ -1,0 +1,13 @@
+diff --git a/git-cliff/src/lib.rs b/git-cliff/src/lib.rs
+index abe4baa..b76c980 100644
+--- a/git-cliff/src/lib.rs
++++ b/git-cliff/src/lib.rs
+@@ -972,7 +972,7 @@ pub fn write_changelog<W: io::Write>(
+         } else if let Some(last_version) =
+             changelog.releases.first().cloned().and_then(|v| v.version)
+         {
+-            tracing::warn!("There is nothing to bump");
++            tracing::warn!("Nothing to bump");
+             last_version
+         } else if changelog.releases.is_empty() {
+             changelog.config.bump.get_initial_tag()

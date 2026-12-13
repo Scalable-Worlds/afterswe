@@ -1,0 +1,7 @@
+{
+ "task": "jrnl-contains",
+ "project": "jrnl",
+ "command": "contains",
+ "request": "open",
+ "k": 1
+}

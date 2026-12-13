@@ -1,0 +1,13 @@
+diff --git a/killpy/commands/delete.py b/killpy/commands/delete.py
+index f1b7f15..518c86a 100644
+--- a/killpy/commands/delete.py
++++ b/killpy/commands/delete.py
+@@ -100,7 +100,7 @@ def delete_cmd(  # noqa: PLR0913
+         f"[bold]{format_size(total_bytes)}[/bold] total\n"
+     )
+     for env in envs:
+-        flag = "[dim][dry-run][/dim] " if dry_run else ""
++        flag = "[dim]\\[dry-run][/dim] " if dry_run else ""
+         console.print(
+             f"  {flag}[red]{env.type}[/red]  {env.name}  {env.size_human}  {env.path}"
+         )
